@@ -1,10 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
 using mspdashboard.Core.Contracts;
-using mspdashboard.Core.Data;
-using mspdashboard.Core.Infrastructure;
 using mspdashboard.Identity;
 
 namespace mspdashboard.Host.Middleware;
@@ -22,8 +18,7 @@ public class TenantResolutionMiddleware {
         _logger = logger;
     }
 
-    public async Task InvokeAsync(HttpContext context, ApplicationDbContext dbContext,
-        ITenantContext tenantContext, IDistributedCache cache) {
+    public async Task InvokeAsync(HttpContext context, ITenantLookup tenants, ITenantContext tenantContext) {
         var host = context.Request.Host.Host;
         var subdomain = ExtractSubdomain(host);
         if (IsReservedOrEmpty(subdomain)) {
@@ -35,7 +30,7 @@ public class TenantResolutionMiddleware {
         if (!string.IsNullOrEmpty(subdomain) &&
             !subdomain.Equals("localhost", StringComparison.OrdinalIgnoreCase) &&
             !ReservedSubdomains.Contains(subdomain)) {
-            await ResolveBySubdomainAsync(subdomain, dbContext, tenantContext, cache, context.RequestAborted);
+            await ResolveBySubdomainAsync(subdomain, tenants, tenantContext, context.RequestAborted);
         } else {
             _logger.LogDebug("No tenant subdomain detected before authentication");
         }
@@ -48,23 +43,12 @@ public class TenantResolutionMiddleware {
 
     internal static async Task ResolveBySubdomainAsync(
         string subdomain,
-        ApplicationDbContext dbContext,
+        ITenantLookup tenants,
         ITenantContext tenantContext,
-        IDistributedCache cache,
         CancellationToken cancellationToken) {
-        var cached = await cache.GetStringAsync(TenantCache.Key(subdomain), cancellationToken);
-        if (TenantCache.TryRead(cached, out var tenantId, out var cachedSubdomain)) {
-            tenantContext.SetTenant(tenantId, cachedSubdomain);
-            return;
-        }
-
-        var tenant = await dbContext.Tenants
-            .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Subdomain == subdomain && t.IsActive, cancellationToken);
-
-        if (tenant != null) {
+        var tenant = await tenants.FindActiveBySubdomainAsync(subdomain, cancellationToken);
+        if (tenant is not null) {
             tenantContext.SetTenant(tenant.Id, tenant.Subdomain);
-            await TenantCache.SetAsync(cache, tenant.Id, tenant.Subdomain, cancellationToken);
         }
     }
 
@@ -96,9 +80,8 @@ public class ClaimTenantResolutionMiddleware {
 
     public async Task InvokeAsync(
         HttpContext context,
-        ApplicationDbContext dbContext,
-        ITenantContext tenantContext,
-        IDistributedCache cache) {
+        ITenantLookup tenants,
+        ITenantContext tenantContext) {
         var pathExempt = IsAuthFlowPath(context.Request.Path);
 
         if (tenantContext.IsResolved &&
@@ -132,13 +115,12 @@ public class ClaimTenantResolutionMiddleware {
             var subdomain = context.User.FindFirstValue(TenantClaimMatching.TenantSubdomainClaimType);
             if (!string.IsNullOrWhiteSpace(subdomain)) {
                 await TenantResolutionMiddleware.ResolveBySubdomainAsync(
-                    subdomain, dbContext, tenantContext, cache, context.RequestAborted);
+                    subdomain, tenants, tenantContext, context.RequestAborted);
                 _logger.LogDebug("Resolved tenant from auth claims: {Subdomain}", subdomain);
             } else {
                 var tenantIdValue = context.User.FindFirstValue(TenantClaimMatching.TenantIdClaimType);
                 if (Guid.TryParse(tenantIdValue, out var tenantId)) {
-                    var tenant = await dbContext.Tenants.AsNoTracking()
-                        .FirstOrDefaultAsync(t => t.Id == tenantId && t.IsActive, context.RequestAborted);
+                    var tenant = await tenants.FindActiveByIdAsync(tenantId, context.RequestAborted);
                     if (tenant is not null) {
                         tenantContext.SetTenant(tenant.Id, tenant.Subdomain);
                     }

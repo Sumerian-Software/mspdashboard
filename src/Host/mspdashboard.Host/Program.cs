@@ -1,13 +1,14 @@
 using JasperFx;
 using JasperFx.CodeGeneration.Model;
 using Microsoft.EntityFrameworkCore;
+using mspdashboard.Core.Contracts;
 using mspdashboard.Core.Data;
+using mspdashboard.Core.Features.Tenants;
 using mspdashboard.Core.Infrastructure;
 using mspdashboard.Host.Authentication;
 using mspdashboard.Host.Infrastructure;
 using mspdashboard.Host.Middleware;
 using mspdashboard.Host.Services;
-using mspdashboard.Identity.Features.Tenants;
 using mspdashboard.Identity.Infrastructure;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
@@ -20,7 +21,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddEndpointsApiExplorer();
 builder.AddDashboardSwagger();
-builder.Services.AddDashboardIdentity();
+builder.Services.AddDashboardIdentity(builder.Configuration);
 builder.AddDashboardAuthentication();
 builder.Services.AddScoped<IExternalLoginService, ExternalLoginService>();
 builder.Services.AddWolverineHttp();
@@ -50,6 +51,7 @@ var postgres = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Host.UseWolverine(opts => {
     opts.Discovery.IncludeAssembly(typeof(Program).Assembly);
     opts.Discovery.IncludeAssembly(typeof(CreateTenantHandler).Assembly);
+    opts.Discovery.IncludeAssembly(typeof(mspdashboard.Identity.Features.Tenants.TenantCreatedHandler).Assembly);
     // ASP.NET Identity managers resolve IServiceProvider internally.
     opts.ServiceLocationPolicy = ServiceLocationPolicy.AlwaysAllowed;
 
@@ -99,7 +101,7 @@ try {
     } else if ((app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")) &&
                db.Database.IsRelational() &&
                db.Database.ProviderName?.Contains("Sqlite", StringComparison.Ordinal) == true) {
-        db.Database.EnsureCreated();
+        await ModuleDatabaseInitializer.EnsureSqliteTablesAsync(scope.ServiceProvider);
     }
 
     if (app.Environment.IsDevelopment() && app.Configuration.GetValue("SeedDemoData", true)) {

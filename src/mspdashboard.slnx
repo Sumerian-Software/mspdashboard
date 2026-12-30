@@ -16,6 +16,7 @@
     <Project Path="Modules/Core/mspdashboard.Core/mspdashboard.Core.csproj" />
   </Folder>
   <Folder Name="/Modules/Identity/">
+    <Project Path="Modules/Identity/mspdashboard.Identity.Contracts/mspdashboard.Identity.Contracts.csproj" />
     <Project Path="Modules/Identity/mspdashboard.Identity/mspdashboard.Identity.csproj" />
   </Folder>
   <Folder Name="/Shared/">

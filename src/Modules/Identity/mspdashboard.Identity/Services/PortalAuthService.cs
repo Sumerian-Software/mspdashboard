@@ -2,8 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using mspdashboard.Core.Contracts;
-using mspdashboard.Core.Data;
-using mspdashboard.Core.Entities;
+using mspdashboard.Identity.Entities;
 using mspdashboard.Identity.Features.Auth;
 
 namespace mspdashboard.Identity.Services;
@@ -11,17 +10,17 @@ namespace mspdashboard.Identity.Services;
 public sealed class PortalAuthService : IPortalAuthService {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
-    private readonly ApplicationDbContext _db;
+    private readonly ITenantLookup _tenants;
     private readonly ITenantContext _tenantContext;
 
     public PortalAuthService(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
-        ApplicationDbContext db,
+        ITenantLookup tenants,
         ITenantContext tenantContext) {
         _userManager = userManager;
         _signInManager = signInManager;
-        _db = db;
+        _tenants = tenants;
         _tenantContext = tenantContext;
     }
 
@@ -73,9 +72,7 @@ public sealed class PortalAuthService : IPortalAuthService {
         string? tenantSubdomain = _tenantContext.Subdomain;
 
         if (!tenantId.HasValue && !string.IsNullOrWhiteSpace(request.TenantSubdomain)) {
-            var subdomain = request.TenantSubdomain.Trim().ToLowerInvariant();
-            var tenant = await _db.Tenants.AsNoTracking()
-                .FirstOrDefaultAsync(t => t.Subdomain == subdomain && t.IsActive, cancellationToken);
+            var tenant = await _tenants.FindActiveBySubdomainAsync(request.TenantSubdomain, cancellationToken);
             if (tenant is null) {
                 return Fail();
             }
@@ -89,16 +86,11 @@ public sealed class PortalAuthService : IPortalAuthService {
             var at = email.LastIndexOf('@');
             if (at > 0) {
                 var domain = email[(at + 1)..].ToLowerInvariant();
-                var mapping = await _db.TenantEmailDomains.AsNoTracking()
-                    .FirstOrDefaultAsync(d => d.Domain == domain, cancellationToken);
-                if (mapping is not null) {
-                    var tenant = await _db.Tenants.AsNoTracking()
-                        .FirstOrDefaultAsync(t => t.Id == mapping.TenantId && t.IsActive, cancellationToken);
-                    if (tenant is not null) {
-                        tenantId = tenant.Id;
-                        tenantSubdomain = tenant.Subdomain;
-                        _tenantContext.SetTenant(tenant.Id, tenant.Subdomain);
-                    }
+                var tenant = await _tenants.FindActiveByEmailDomainAsync(domain, cancellationToken);
+                if (tenant is not null) {
+                    tenantId = tenant.Id;
+                    tenantSubdomain = tenant.Subdomain;
+                    _tenantContext.SetTenant(tenant.Id, tenant.Subdomain);
                 }
             }
         }

@@ -1,14 +1,13 @@
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using mspdashboard.Core.Contracts;
-using mspdashboard.Core.Data;
-using mspdashboard.Core.Entities;
+using mspdashboard.Identity.Entities;
 using mspdashboard.Identity.Features.Auth;
 using mspdashboard.Identity.Features.Setup;
 using mspdashboard.Identity.Infrastructure;
+using Wolverine;
 
 namespace mspdashboard.Identity.Services;
 
@@ -22,22 +21,25 @@ public sealed class SetupService : ISetupService {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole<Guid>> _roleManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
-    private readonly ApplicationDbContext _db;
+    private readonly ITenantLookup _tenants;
     private readonly ITenantContext _tenantContext;
+    private readonly IMessageBus _bus;
     private readonly SetupOptions _options;
 
     public SetupService(
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole<Guid>> roleManager,
         SignInManager<ApplicationUser> signInManager,
-        ApplicationDbContext db,
+        ITenantLookup tenants,
         ITenantContext tenantContext,
+        IMessageBus bus,
         IOptions<SetupOptions> options) {
         _userManager = userManager;
         _roleManager = roleManager;
         _signInManager = signInManager;
-        _db = db;
+        _tenants = tenants;
         _tenantContext = tenantContext;
+        _bus = bus;
         _options = options.Value;
     }
 
@@ -46,7 +48,7 @@ public sealed class SetupService : ISetupService {
             return false;
         }
 
-        return !await _db.Tenants.AnyAsync(cancellationToken);
+        return !await _tenants.AnyAsync(cancellationToken);
     }
 
     public async Task<SetupCompletion> CompleteAsync(
@@ -57,7 +59,7 @@ public sealed class SetupService : ISetupService {
                 return Disabled();
             }
 
-            if (await _db.Tenants.AnyAsync(cancellationToken)) {
+            if (await _tenants.AnyAsync(cancellationToken)) {
                 return AlreadySetUp();
             }
 
@@ -70,8 +72,6 @@ public sealed class SetupService : ISetupService {
 
             return await CreateOrganizationAsync(
                 companyName, email, password, domain, cancellationToken);
-        } catch (DbUpdateException) {
-            return AlreadySetUp();
         } finally {
             Gate.Release();
         }
@@ -84,27 +84,27 @@ public sealed class SetupService : ISetupService {
         string domain,
         CancellationToken cancellationToken) {
         var subdomain = ToSubdomain(companyName);
-        var tenant = new Tenant {
-            Id = Guid.NewGuid(),
-            Subdomain = subdomain,
-            CompanyName = companyName,
-            ContactEmail = email,
-            IsActive = true
-        };
 
-        // Wolverine already enlists this DbContext in a transaction for the HTTP handler.
-        if (await _db.Tenants.AnyAsync(cancellationToken)) {
+        if (await _tenants.AnyAsync(cancellationToken)) {
             return AlreadySetUp();
         }
 
-        _db.Tenants.Add(tenant);
-        _db.TenantEmailDomains.Add(new TenantEmailDomain {
-            Id = Guid.NewGuid(),
-            TenantId = tenant.Id,
-            Domain = domain
-        });
-        await _db.SaveChangesAsync(cancellationToken);
-        _tenantContext.SetTenant(tenant.Id, tenant.Subdomain);
+        var createdTenant = await _bus.InvokeAsync<CreateTenantResult>(
+            new CreateTenantMessage(
+                subdomain,
+                companyName,
+                email,
+                null,
+                domain,
+                RequireNoExistingTenants: true),
+            cancellationToken);
+
+        if (!createdTenant.Succeeded || createdTenant.Tenant is null) {
+            return AlreadySetUp();
+        }
+
+        var tenant = createdTenant.Tenant;
+        _tenantContext.SetTenant(tenant.TenantId, tenant.Subdomain);
         await EnsureRolesAsync();
 
         var user = new ApplicationUser {
@@ -112,7 +112,7 @@ public sealed class SetupService : ISetupService {
             UserName = email,
             Email = email,
             EmailConfirmed = true,
-            TenantId = tenant.Id,
+            TenantId = tenant.TenantId,
             IsActive = true
         };
         var created = await _userManager.CreateAsync(user, password);

@@ -21,11 +21,13 @@ src/
   Client/     Blazor WebAssembly UI
   Host/       ASP.NET Core host, authentication, and static-file hosting
   Modules/
-    Core/     EF Core, tenant entities, and cache
-    Identity/ Login, first-run setup, SSO admin, and tenant APIs
+    Core/     Tenant directory, cache, and tenant APIs
+    Identity/ Login, first-run setup, SSO admin, and API keys
   Shared/     Shared types used by the client and server
   tests/      Host integration tests
 ```
+
+Modules talk through contracts and Wolverine integration events. A module must not reference another module's implementation or query its tables, and the app does not use raw SQL.
 
 The solution file is `src/mspdashboard.slnx`.
 
