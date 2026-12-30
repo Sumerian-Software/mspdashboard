@@ -2,7 +2,7 @@
 
 A multi-tenant dashboard for managed service providers. Product site: [mspdashboard.io](https://mspdashboard.io).
 
-See [TESTING.md](TESTING.md) for how we test critical paths and reported issues, and how to run the suite. See [docs/sso.md](docs/sso.md) for per-tenant SSO provider setup, login selection, and IdP redirect URIs.
+See [docs/sso.md](docs/sso.md) for per-tenant SSO provider setup, login selection, and IdP redirect URIs.
 
 The app is built on .NET 10 with:
 
@@ -24,7 +24,6 @@ src/
     Core/     Tenant directory, cache, and tenant APIs
     Identity/ Login, first-run setup, SSO admin, and API keys
   Shared/     Shared types used by the client and server
-  tests/      Host integration tests
 ```
 
 Modules talk through contracts and Wolverine integration events. A module must not reference another module's implementation or query its tables, and the app does not use raw SQL.
@@ -35,10 +34,6 @@ The solution file is `src/mspdashboard.slnx`.
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (see `global.json`; currently 10.0.404, with `rollForward: latestFeature`)
 - PostgreSQL and Redis, or Docker to run them from the compose files
-
-## Tests
-
-The suite covers critical paths and regressions for reported issues, not exhaustive coverage. See [TESTING.md](TESTING.md) to run it and for when to add a test. PostgreSQL and Redis are not required for `dotnet test`.
 
 ## Run locally with Docker
 
