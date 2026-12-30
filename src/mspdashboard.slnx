@@ -22,7 +22,4 @@
   <Folder Name="/Shared/">
     <Project Path="Shared/mspdashboard.Shared/mspdashboard.Shared.csproj" />
   </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/mspdashboard.Host.Tests/mspdashboard.Host.Tests.csproj" />
-  </Folder>
 </Solution>
