@@ -1,15 +1,20 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using mspdashboard.Core.Data;
-using mspdashboard.Core.Entities;
+using mspdashboard.Identity.Contracts;
+using mspdashboard.Identity.Data;
+using mspdashboard.Identity.Entities;
 using mspdashboard.Identity.Security;
 using mspdashboard.Identity.Services;
 
 namespace mspdashboard.Identity.Infrastructure;
 
 public static class IdentityServiceCollectionExtensions {
-    public static IServiceCollection AddDashboardIdentity(this IServiceCollection services) {
+    public static IServiceCollection AddDashboardIdentity(
+        this IServiceCollection services,
+        IConfiguration configuration) {
         services.AddDataProtection();
         services.AddHttpContextAccessor();
         services.AddSingleton<SsoSecretProtector>();
@@ -18,7 +23,14 @@ public static class IdentityServiceCollectionExtensions {
         services.AddScoped<IApiKeyService, ApiKeyService>();
         services.AddScoped<ISetupService, SetupService>();
         services.AddScoped<ITenantContextAccessor, TenantContextAccessor>();
+        services.AddScoped<ISsoProviderRuntime, SsoProviderRuntime>();
+        services.AddScoped<IApiKeyAuthenticator, ApiKeyAuthenticator>();
         services.AddOptions<SetupOptions>().BindConfiguration(SetupOptions.SectionName);
+
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        services.AddDbContext<IdentityDbContext>(options => {
+            options.UseNpgsql(connectionString);
+        }, optionsLifetime: ServiceLifetime.Singleton);
 
         services
             .AddIdentity<ApplicationUser, IdentityRole<Guid>>(options => {
@@ -34,7 +46,7 @@ public static class IdentityServiceCollectionExtensions {
                 options.SignIn.RequireConfirmedAccount = false;
                 options.SignIn.RequireConfirmedEmail = false;
             })
-            .AddEntityFrameworkStores<ApplicationDbContext>()
+            .AddEntityFrameworkStores<IdentityDbContext>()
             .AddDefaultTokenProviders();
 
         services.ConfigureApplicationCookie(options => {

@@ -1,4 +1,4 @@
-namespace mspdashboard.Core.Entities;
+namespace mspdashboard.Identity.Entities;
 
 public class ApiKey : BaseTenantEntity {
     public Guid UserId { get; set; }

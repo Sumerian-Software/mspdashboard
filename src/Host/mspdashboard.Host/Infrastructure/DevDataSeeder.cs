@@ -1,8 +1,11 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using mspdashboard.Core.Contracts;
 using mspdashboard.Core.Data;
 using mspdashboard.Core.Entities;
 using mspdashboard.Identity;
+using mspdashboard.Identity.Entities;
+using Wolverine;
 
 namespace mspdashboard.Host.Infrastructure;
 
@@ -17,6 +20,7 @@ public static class DevDataSeeder {
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
 
         foreach (var role in new[] { AppRoles.TenantAdmin, AppRoles.PlatformAdmin }) {
             if (!await roleManager.RoleExistsAsync(role)) {
@@ -30,16 +34,17 @@ public static class DevDataSeeder {
 
         var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Subdomain == DemoSubdomain);
         if (tenant is null) {
-            tenant = new Tenant {
-                Id = Guid.NewGuid(),
-                Subdomain = DemoSubdomain,
-                CompanyName = "Demo MSP",
-                ContactEmail = AdminEmail,
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow
-            };
-            db.Tenants.Add(tenant);
-            await db.SaveChangesAsync();
+            var created = await bus.InvokeAsync<CreateTenantResult>(new CreateTenantMessage(
+                DemoSubdomain,
+                "Demo MSP",
+                AdminEmail,
+                null,
+                DemoEmailDomain));
+            if (!created.Succeeded || created.Tenant is null) {
+                throw new InvalidOperationException(created.Error ?? "Failed to seed demo tenant.");
+            }
+
+            tenant = await db.Tenants.FirstAsync(t => t.Id == created.Tenant.TenantId);
             logger.LogInformation("Seeded demo tenant {Subdomain}", DemoSubdomain);
         }
 

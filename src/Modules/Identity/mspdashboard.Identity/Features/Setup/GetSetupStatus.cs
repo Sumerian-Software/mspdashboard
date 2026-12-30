@@ -1,8 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
-using mspdashboard.Identity.Services;
+using Wolverine.Attributes;
 using Wolverine.Http;
+using mspdashboard.Identity.Data;
+using mspdashboard.Identity.Services;
 
 namespace mspdashboard.Identity.Features.Setup;
+
+[Transactional(typeof(IdentityDbContext))]
 
 public static class GetSetupStatusHandler {
     [AllowAnonymous]

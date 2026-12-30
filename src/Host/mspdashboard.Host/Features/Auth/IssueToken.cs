@@ -1,10 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
+using Wolverine.Attributes;
+using Wolverine.Http;
 using mspdashboard.Host.Authentication;
+using mspdashboard.Identity.Data;
 using mspdashboard.Identity.Features.Auth;
 using mspdashboard.Identity.Services;
-using Wolverine.Http;
 
 namespace mspdashboard.Host.Features.Auth;
+
+[Transactional(typeof(IdentityDbContext))]
 
 public static class IssueTokenHandler {
     [AllowAnonymous]

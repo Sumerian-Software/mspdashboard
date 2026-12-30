@@ -1,10 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Wolverine.Attributes;
+using Wolverine.Http;
+using mspdashboard.Identity.Data;
 using mspdashboard.Identity.Infrastructure;
 using mspdashboard.Identity.Services;
-using Wolverine.Http;
 
 namespace mspdashboard.Identity.Features.Sso;
+
+[Transactional(typeof(IdentityDbContext))]
 
 public static class CreateSsoProviderHandler {
     /// <summary>Tenant-context check; request shape is covered by CreateSsoProviderRequestValidator.</summary>

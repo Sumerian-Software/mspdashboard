@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Wolverine.Attributes;
 using mspdashboard.Core.Data;
 
-namespace mspdashboard.Identity.Features.Tenants;
+namespace mspdashboard.Core.Features.Tenants;
 
 public static class GetTenantHandler {
+    [Transactional(typeof(ApplicationDbContext))]
     public static async Task<TenantDto?> Handle(
         GetTenantQuery query,
         ApplicationDbContext dbContext,

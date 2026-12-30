@@ -1,31 +1,35 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using mspdashboard.Core.Data;
-using mspdashboard.Core.Entities;
+using mspdashboard.Core.Contracts;
 using mspdashboard.Identity;
+using mspdashboard.Identity.Contracts;
+using mspdashboard.Identity.Entities;
 using mspdashboard.Identity.Security;
 
 namespace mspdashboard.Host.Authentication;
 
 public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions> {
-    private static readonly TimeSpan LastUsedUpdateThreshold = TimeSpan.FromMinutes(5);
-
-    private readonly ApplicationDbContext _db;
+    private readonly IApiKeyAuthenticator _apiKeys;
+    private readonly ITenantLookup _tenants;
+    private readonly UserManager<ApplicationUser> _userManager;
     private readonly IUserClaimsPrincipalFactory<ApplicationUser> _claimsFactory;
 
     public ApiKeyAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder,
-        ApplicationDbContext db,
+        IApiKeyAuthenticator apiKeys,
+        ITenantLookup tenants,
+        UserManager<ApplicationUser> userManager,
         IUserClaimsPrincipalFactory<ApplicationUser> claimsFactory)
         : base(options, logger, encoder) {
-        _db = db;
+        _apiKeys = apiKeys;
+        _tenants = tenants;
+        _userManager = userManager;
         _claimsFactory = claimsFactory;
     }
 
@@ -39,41 +43,20 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<Authenti
             return AuthenticateResult.Fail("Malformed API key.");
         }
 
-        var apiKey = await _db.ApiKeys
+        var authenticated = await _apiKeys.AuthenticateAsync(prefix, secret, Context.RequestAborted);
+        if (!authenticated.Succeeded || authenticated.ApiKey is null || authenticated.UserId is null) {
+            return AuthenticateResult.Fail(authenticated.Failure ?? "Invalid API key.");
+        }
+
+        var user = await _userManager.Users
             .IgnoreQueryFilters()
-            .AsNoTracking()
-            .FirstOrDefaultAsync(k => k.Prefix == prefix, Context.RequestAborted);
-
-        if (apiKey is null) {
-            return AuthenticateResult.Fail("Invalid API key.");
-        }
-
-        var computedHash = ApiKeyFormat.HashSecret(secret);
-        if (apiKey.SecretHash.Length != computedHash.Length ||
-            !CryptographicOperations.FixedTimeEquals(apiKey.SecretHash, computedHash)) {
-            return AuthenticateResult.Fail("Invalid API key.");
-        }
-
-        if (apiKey.RevokedAt is not null) {
-            return AuthenticateResult.Fail("API key has been revoked.");
-        }
-
-        if (apiKey.ExpiresAt is not null && apiKey.ExpiresAt.Value <= DateTime.UtcNow) {
-            return AuthenticateResult.Fail("API key has expired.");
-        }
-
-        var user = await _db.Users
-            .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(u => u.Id == apiKey.UserId, Context.RequestAborted);
+            .FirstOrDefaultAsync(u => u.Id == authenticated.UserId.Value, Context.RequestAborted);
 
         if (user is null || !user.IsActive) {
             return AuthenticateResult.Fail("API key user is inactive or missing.");
         }
 
-        var tenant = await _db.Tenants
-            .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Id == user.TenantId && t.IsActive, Context.RequestAborted);
-
+        var tenant = await _tenants.FindActiveByIdAsync(user.TenantId, Context.RequestAborted);
         if (tenant is null) {
             return AuthenticateResult.Fail("API key tenant is inactive or missing.");
         }
@@ -88,9 +71,9 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<Authenti
 
         identity.AddClaim(new Claim(TenantClaimMatching.TenantIdClaimType, user.TenantId.ToString()));
         identity.AddClaim(new Claim(TenantClaimMatching.TenantSubdomainClaimType, tenant.Subdomain));
-        identity.AddClaim(new Claim(ApiKeyDefaults.ApiKeyIdClaimType, apiKey.Id.ToString()));
+        identity.AddClaim(new Claim(ApiKeyDefaults.ApiKeyIdClaimType, authenticated.ApiKey.ApiKeyId.ToString()));
 
-        await TryTouchLastUsedAsync(apiKey.Id, apiKey.LastUsedAt);
+        await TryTouchLastUsedAsync(authenticated.ApiKey.ApiKeyId, authenticated.ApiKey.LastUsedAt);
 
         var ticket = new AuthenticationTicket(
             new ClaimsPrincipal(identity),
@@ -124,19 +107,8 @@ public sealed class ApiKeyAuthenticationHandler : AuthenticationHandler<Authenti
     }
 
     private async Task TryTouchLastUsedAsync(Guid apiKeyId, DateTime? lastUsedAt) {
-        var threshold = DateTime.UtcNow - LastUsedUpdateThreshold;
-        if (lastUsedAt is not null && lastUsedAt.Value > threshold) {
-            return;
-        }
-
         try {
-            var now = DateTime.UtcNow;
-            await _db.ApiKeys
-                .IgnoreQueryFilters()
-                .Where(k => k.Id == apiKeyId)
-                .ExecuteUpdateAsync(
-                    setters => setters.SetProperty(k => k.LastUsedAt, now),
-                    Context.RequestAborted);
+            await _apiKeys.TouchLastUsedAsync(apiKeyId, lastUsedAt, Context.RequestAborted);
         } catch (Exception ex) {
             Logger.LogDebug(ex, "Failed to update LastUsedAt for API key {ApiKeyId}", apiKeyId);
         }

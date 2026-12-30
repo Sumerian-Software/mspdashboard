@@ -1,18 +1,18 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using mspdashboard.Core.Data;
-using mspdashboard.Core.Entities;
+using mspdashboard.Identity.Data;
+using mspdashboard.Identity.Entities;
 using mspdashboard.Identity.Features.ApiKeys;
 using mspdashboard.Identity.Security;
 
 namespace mspdashboard.Identity.Services;
 
 public sealed class ApiKeyService : IApiKeyService {
-    private readonly ApplicationDbContext _db;
+    private readonly IdentityDbContext _db;
     private readonly UserManager<ApplicationUser> _userManager;
 
-    public ApiKeyService(ApplicationDbContext db, UserManager<ApplicationUser> userManager) {
+    public ApiKeyService(IdentityDbContext db, UserManager<ApplicationUser> userManager) {
         _db = db;
         _userManager = userManager;
     }
