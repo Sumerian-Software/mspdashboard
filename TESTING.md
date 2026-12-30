@@ -17,7 +17,7 @@ For a reported issue, put the issue number in the test name or in a comment next
 
 You need the .NET 10 SDK specified in `global.json` (currently 10.0.404, with `rollForward: latestFeature`).
 
-PostgreSQL and Redis are **not** required. `ApiFactory` runs the host in the `Testing` environment with empty Postgres and Redis connection strings, an in-memory SQLite database, an in-memory distributed cache, and Wolverine external transports disabled. The suite also fails if a module references another module's implementation or if raw SQL appears.
+PostgreSQL and Redis are **not** required. `ApiFactory` runs the host in the `Testing` environment with empty Postgres and Redis connection strings, an in-memory SQLite database, an in-memory distributed cache, and Wolverine external transports disabled.
 
 From the repository root:
 
@@ -46,7 +46,6 @@ The project is `src/tests/mspdashboard.Host.Tests`, an xUnit test project (`xuni
 
 ```
 src/tests/mspdashboard.Host.Tests/
-  Architecture/    Module implementation references and raw SQL
   Auth/            Login, first-run setup, JWT rules, tenant-create auth, SSO CRUD
   Health/          Health endpoint
   Tenants/         Tenant host resolution and cache parsing
@@ -59,4 +58,3 @@ src/tests/mspdashboard.Host.Tests/
 - Host tests that share a database should use `[Collection(ApiCollection.Name)]` and take `ApiFactory` in the constructor. Seed isolated data with `SeedTenantAdminAsync` (unique subdomains), create JWTs with `TestTokens`, and create platform-admin tenants with `TenantRequests.CreateTenantAsync`.
 - First-run setup tests need an empty tenant table, so create a fresh `new ApiFactory()` (or `ApiFactory.Create(...)`) inside the test instead of using the shared fixture. `Setup:AllowFirstRun` is `true` in the factory's default test settings; set `["Setup:AllowFirstRun"] = "false"` when testing hosted/production behavior.
 - Pure unit tests of a helper (JWT key rules, cache parsing) do not need the collection or a host.
-- Architecture tests in `Architecture/` scan project references and source. Do not add a module-to-module implementation reference or raw SQL (`FromSql`, `ExecuteSql`, raw SQL strings, or equivalent).

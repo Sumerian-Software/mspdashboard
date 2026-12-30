@@ -27,7 +27,7 @@ src/
   tests/      Host integration tests
 ```
 
-Modules talk through contracts and Wolverine integration events. A module must not reference another module's implementation or query its tables, and the app does not use raw SQL. `dotnet test` fails if those rules are broken.
+Modules talk through contracts and Wolverine integration events. A module must not reference another module's implementation or query its tables, and the app does not use raw SQL.
 
 The solution file is `src/mspdashboard.slnx`.
 
