@@ -1,10 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
+using Wolverine.Attributes;
+using Wolverine.Http;
+using mspdashboard.Identity.Data;
 using mspdashboard.Identity.Infrastructure;
 using mspdashboard.Identity.Security;
 using mspdashboard.Identity.Services;
-using Wolverine.Http;
 
 namespace mspdashboard.Identity.Features.ApiKeys;
+
+[Transactional(typeof(IdentityDbContext))]
 
 public static class CreateApiKeyHandler {
     [Authorize]

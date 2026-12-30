@@ -2,23 +2,27 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using mspdashboard.Core.Data;
-using mspdashboard.Core.Entities;
+using mspdashboard.Core.Contracts;
+using mspdashboard.Identity.Contracts;
+using mspdashboard.Identity.Entities;
 
 namespace mspdashboard.Host.Services;
 
 public sealed class ExternalLoginService : IExternalLoginService {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
-    private readonly ApplicationDbContext _db;
+    private readonly ISsoProviderRuntime _ssoProviders;
+    private readonly ITenantLookup _tenants;
 
     public ExternalLoginService(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
-        ApplicationDbContext db) {
+        ISsoProviderRuntime ssoProviders,
+        ITenantLookup tenants) {
         _userManager = userManager;
         _signInManager = signInManager;
-        _db = db;
+        _ssoProviders = ssoProviders;
+        _tenants = tenants;
     }
 
     public async Task<string> CompleteExternalLoginAsync(HttpContext httpContext, string? returnUrl) {
@@ -29,9 +33,7 @@ public sealed class ExternalLoginService : IExternalLoginService {
 
         if (result.Properties?.Items.TryGetValue("providerId", out var providerValue) == true &&
             Guid.TryParseExact(providerValue, "N", out var providerId)) {
-            var providerEnabled = await _db.TenantSsoProviders.AsNoTracking()
-                .IgnoreQueryFilters()
-                .AnyAsync(p => p.Id == providerId && p.IsEnabled);
+            var providerEnabled = await _ssoProviders.IsEnabledAsync(providerId);
             if (!providerEnabled) {
                 await httpContext.SignOutAsync(IdentityConstants.ExternalScheme);
                 return "/login?error=sso";
@@ -100,8 +102,7 @@ public sealed class ExternalLoginService : IExternalLoginService {
             return "/login?error=sso_inactive";
         }
 
-        var tenant = await _db.Tenants.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Id == user.TenantId);
+        var tenant = await _tenants.FindByIdAsync(user.TenantId);
         var claims = new List<Claim> {
             new("tenant_id", user.TenantId.ToString()),
             new("tenant_subdomain", tenant?.Subdomain ?? string.Empty)

@@ -10,6 +10,8 @@ public static class ServiceCollectionExtensions {
     public static IServiceCollection AddCoreInfrastructure(this IServiceCollection services,
         IConfiguration configuration) {
         services.AddScoped<ITenantContext, TenantContext>();
+        services.AddScoped<ITenantLookup, TenantLookup>();
+        services.AddScoped<TenantWriter>();
 
         var connectionString = configuration.GetConnectionString("DefaultConnection");
         services.AddDbContext<ApplicationDbContext>(options => {

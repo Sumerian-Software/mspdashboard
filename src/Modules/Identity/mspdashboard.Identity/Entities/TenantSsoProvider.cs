@@ -1,6 +1,6 @@
 using mspdashboard.Shared;
 
-namespace mspdashboard.Core.Entities;
+namespace mspdashboard.Identity.Entities;
 
 public class TenantSsoProvider : BaseTenantEntity {
     public SsoProviderType ProviderType { get; set; }

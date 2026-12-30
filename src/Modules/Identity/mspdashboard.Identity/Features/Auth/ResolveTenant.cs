@@ -2,17 +2,22 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using mspdashboard.Core.Data;
+using Wolverine.Attributes;
 using Wolverine.Http;
+using mspdashboard.Core.Contracts;
+using mspdashboard.Identity.Data;
 
 namespace mspdashboard.Identity.Features.Auth;
+
+[Transactional(typeof(IdentityDbContext))]
 
 public static class ResolveTenantHandler {
     [AllowAnonymous]
     [WolverinePost("/api/auth/resolve-tenant")]
     public static async Task<IResult> Handle(
         ResolveTenantRequest request,
-        ApplicationDbContext db,
+        ITenantLookup tenants,
+        IdentityDbContext db,
         CancellationToken cancellationToken) {
         var subdomain = request.Subdomain?.Trim().ToLowerInvariant();
         string? emailDomain = null;
@@ -29,29 +34,22 @@ public static class ResolveTenantHandler {
             return Results.BadRequest(new { error = "Provide an email or tenant subdomain." });
         }
 
-        Guid? tenantId = null;
+        TenantInfo? tenant;
         if (!string.IsNullOrWhiteSpace(subdomain)) {
-            var bySubdomain = await db.Tenants.AsNoTracking()
-                .FirstOrDefaultAsync(t => t.Subdomain == subdomain && t.IsActive, cancellationToken);
-            if (bySubdomain is null) {
+            tenant = await tenants.FindActiveBySubdomainAsync(subdomain, cancellationToken);
+            if (tenant is null) {
                 return Results.NotFound(new { error = "Tenant not found." });
             }
-
-            tenantId = bySubdomain.Id;
-        } else if (!string.IsNullOrWhiteSpace(emailDomain)) {
-            var mapping = await db.TenantEmailDomains.AsNoTracking()
-                .FirstOrDefaultAsync(d => d.Domain == emailDomain, cancellationToken);
-            if (mapping is null) {
+        } else {
+            var mappedTenantId = await tenants.FindEmailDomainTenantIdAsync(emailDomain!, cancellationToken);
+            if (mappedTenantId is null) {
                 return Results.NotFound(new { error = "No tenant is mapped to that email domain." });
             }
 
-            tenantId = mapping.TenantId;
-        }
-
-        var tenant = await db.Tenants.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Id == tenantId && t.IsActive, cancellationToken);
-        if (tenant is null) {
-            return Results.NotFound(new { error = "Tenant not found." });
+            tenant = await tenants.FindActiveByIdAsync(mappedTenantId.Value, cancellationToken);
+            if (tenant is null) {
+                return Results.NotFound(new { error = "Tenant not found." });
+            }
         }
 
         var providers = await db.TenantSsoProviders.AsNoTracking()

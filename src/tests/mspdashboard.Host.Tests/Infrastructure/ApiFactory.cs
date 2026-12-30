@@ -9,7 +9,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using mspdashboard.Core.Data;
 using mspdashboard.Core.Entities;
+using mspdashboard.Host.Infrastructure;
 using mspdashboard.Identity;
+using mspdashboard.Identity.Data;
+using mspdashboard.Identity.Entities;
 using Wolverine;
 
 namespace mspdashboard.Host.Tests.Infrastructure;
@@ -47,8 +50,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime 
         });
 
         builder.ConfigureTestServices(services => {
-            RemoveDbContextRegistrations(services);
+            RemoveDbContextRegistrations<ApplicationDbContext>(services);
+            RemoveDbContextRegistrations<IdentityDbContext>(services);
             services.AddDbContext<ApplicationDbContext>(options => {
+                options.UseSqlite(_connection);
+            }, optionsLifetime: ServiceLifetime.Singleton);
+            services.AddDbContext<IdentityDbContext>(options => {
                 options.UseSqlite(_connection);
             }, optionsLifetime: ServiceLifetime.Singleton);
             services.AddSingleton<IWolverineExtension, TestWolverineExtension>();
@@ -58,8 +65,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime 
 
     public async Task InitializeAsync() {
         using var scope = Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        await db.Database.EnsureCreatedAsync();
+        await ModuleDatabaseInitializer.EnsureSqliteTablesAsync(scope.ServiceProvider);
         await EnsureRolesAsync(scope.ServiceProvider);
     }
 
@@ -162,12 +168,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime 
         };
     }
 
-    private static void RemoveDbContextRegistrations(IServiceCollection services) {
-        var optionsConfig = typeof(IDbContextOptionsConfiguration<ApplicationDbContext>);
+    private static void RemoveDbContextRegistrations<TContext>(IServiceCollection services)
+        where TContext : DbContext {
+        var optionsConfig = typeof(IDbContextOptionsConfiguration<TContext>);
         var descriptors = services.Where(descriptor =>
-            descriptor.ServiceType == typeof(DbContextOptions<ApplicationDbContext>)
+            descriptor.ServiceType == typeof(DbContextOptions<TContext>)
             || descriptor.ServiceType == typeof(DbContextOptions)
-            || descriptor.ServiceType == typeof(ApplicationDbContext)
+            || descriptor.ServiceType == typeof(TContext)
             || descriptor.ServiceType == optionsConfig).ToList();
 
         foreach (var descriptor in descriptors) {

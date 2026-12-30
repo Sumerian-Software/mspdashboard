@@ -1,12 +1,16 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Wolverine.Attributes;
+using Wolverine.Http;
+using mspdashboard.Identity.Data;
 using mspdashboard.Identity.Features.Auth;
 using mspdashboard.Identity.Infrastructure;
 using mspdashboard.Identity.Services;
-using Wolverine.Http;
 
 namespace mspdashboard.Identity.Features.Setup;
+
+[Transactional(typeof(IdentityDbContext))]
 
 public static class CompleteSetupHandler {
     /// <summary>

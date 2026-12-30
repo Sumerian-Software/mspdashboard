@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 
-namespace mspdashboard.Core.Entities;
+namespace mspdashboard.Identity.Entities;
 
 public class ApplicationUser : IdentityUser<Guid> {
     public Guid TenantId { get; set; }
