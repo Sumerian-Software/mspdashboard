@@ -10,6 +10,9 @@ using mspdashboard.Host.Infrastructure;
 using mspdashboard.Host.Middleware;
 using mspdashboard.Host.Services;
 using mspdashboard.Identity.Infrastructure;
+using mspdashboard.Integrations.Data;
+using mspdashboard.Integrations.Features.HaloPsa;
+using mspdashboard.Integrations.Infrastructure;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.FluentValidation;
@@ -45,6 +48,7 @@ builder.Services.AddCors(options => {
 });
 
 builder.Services.AddCoreInfrastructure(builder.Configuration);
+builder.Services.AddIntegrations(builder.Configuration);
 
 var postgres = builder.Configuration.GetConnectionString("DefaultConnection");
 
@@ -52,6 +56,7 @@ builder.Host.UseWolverine(opts => {
     opts.Discovery.IncludeAssembly(typeof(Program).Assembly);
     opts.Discovery.IncludeAssembly(typeof(CreateTenantHandler).Assembly);
     opts.Discovery.IncludeAssembly(typeof(mspdashboard.Identity.Features.Tenants.TenantCreatedHandler).Assembly);
+    opts.Discovery.IncludeAssembly(typeof(HaloPsaConnectionCheckedHandler).Assembly);
     // ASP.NET Identity managers resolve IServiceProvider internally.
     opts.ServiceLocationPolicy = ServiceLocationPolicy.AlwaysAllowed;
 
@@ -95,9 +100,11 @@ if (app.Environment.IsDevelopment()) {
 try {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var integrationsDb = scope.ServiceProvider.GetRequiredService<IntegrationsDbContext>();
     if (db.Database.IsRelational() &&
         db.Database.ProviderName?.Contains("Npgsql", StringComparison.Ordinal) == true) {
         await db.Database.MigrateAsync();
+        await integrationsDb.Database.MigrateAsync();
     } else if ((app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")) &&
                db.Database.IsRelational() &&
                db.Database.ProviderName?.Contains("Sqlite", StringComparison.Ordinal) == true) {

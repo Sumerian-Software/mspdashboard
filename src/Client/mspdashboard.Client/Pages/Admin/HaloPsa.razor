@@ -1,0 +1,171 @@
+@page "/admin/integrations/halopsa"
+@attribute [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<PageTitle>HaloPSA</PageTitle>
+
+<MudText Typo="Typo.h4" GutterBottom="true">HaloPSA</MudText>
+<MudText Class="mb-4">Save this tenant's HaloPSA instance URL, client id, and client secret from a Client ID and Secret (Services) API application. The host uses those credentials only, with no Halo user login, then makes one read-only ticket call.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else {
+    @if (!string.IsNullOrWhiteSpace(_statusMessage)) {
+        <MudAlert Severity="_statusSeverity" Class="mb-4">@_statusMessage</MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" md="6">
+            <MudTextField @bind-Value="_form.InstanceUrl" Label="Instance URL" Variant="Variant.Outlined" Class="mb-3"
+                          HelperText="Example: https://yourcompany.halopsa.com" />
+            <MudTextField @bind-Value="_form.ClientId" Label="Client ID" Variant="Variant.Outlined" Class="mb-3" />
+            <MudTextField @bind-Value="_form.ClientSecret" Label="Client secret" Variant="Variant.Outlined"
+                          InputType="InputType.Password" Class="mb-3"
+                          HelperText="@(_hasSecret ? "Leave blank to keep the stored secret." : "Required on first save. The secret is never shown again.")" />
+            <MudStack Row="true" Spacing="2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving">
+                    Save
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="CheckAsync"
+                           Disabled="_saving || !_configured">
+                    Check connection
+                </MudButton>
+            </MudStack>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _saving;
+    private bool _configured;
+    private bool _hasSecret;
+    private string? _statusMessage;
+    private Severity _statusSeverity = Severity.Info;
+    private SaveForm _form = new();
+
+    protected override async Task OnInitializedAsync() {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync() {
+        _loading = true;
+        try {
+            var response = await Http.GetAsync("api/admin/integrations/halopsa");
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) {
+                _configured = false;
+                _hasSecret = false;
+                _form = new SaveForm();
+                _statusMessage = "HaloPSA is not configured for this tenant.";
+                _statusSeverity = Severity.Info;
+                return;
+            }
+
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not load HaloPSA settings."), Severity.Error);
+                return;
+            }
+
+            var dto = await response.Content.ReadFromJsonAsync<HaloPsaConnectionDto>();
+            if (dto is null) {
+                return;
+            }
+
+            _configured = true;
+            _hasSecret = dto.HasClientSecret;
+            _form.InstanceUrl = dto.InstanceUrl;
+            _form.ClientId = dto.ClientId;
+            _form.ClientSecret = string.Empty;
+            ApplyCheck(dto.LastCheckSucceeded, dto.LastCheckMessage, dto.LastCheckLiveFact);
+        } catch {
+            Snackbar.Add("Could not load HaloPSA settings. Ensure you are signed in as a tenant admin.", Severity.Error);
+        } finally {
+            _loading = false;
+        }
+    }
+
+    private async Task SaveAsync() {
+        _saving = true;
+        try {
+            var response = await Http.PutAsJsonAsync("api/admin/integrations/halopsa", _form);
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not save HaloPSA credentials."), Severity.Error);
+                return;
+            }
+
+            Snackbar.Add("HaloPSA credentials saved.", Severity.Success);
+            _configured = true;
+            _hasSecret = true;
+            _form.ClientSecret = string.Empty;
+            await CheckAsync();
+        } finally {
+            _saving = false;
+        }
+    }
+
+    private async Task CheckAsync() {
+        _saving = true;
+        try {
+            var response = await Http.PostAsync("api/admin/integrations/halopsa/check", null);
+            if (!response.IsSuccessStatusCode) {
+                var message = await ProblemDetailsReader.ReadMessageAsync(response, "HaloPSA connection check failed.");
+                _statusMessage = message;
+                _statusSeverity = Severity.Error;
+                Snackbar.Add(message, Severity.Error);
+                return;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<HaloPsaCheckDto>();
+            ApplyCheck(result?.Connected, result?.Message, result?.LiveFact);
+        } finally {
+            _saving = false;
+        }
+    }
+
+    private void ApplyCheck(bool? connected, string? message, string? liveFact) {
+        if (connected is true) {
+            _statusMessage = string.IsNullOrWhiteSpace(liveFact)
+                ? "Connected to HaloPSA."
+                : $"Connected to HaloPSA. {liveFact}";
+            _statusSeverity = Severity.Success;
+            return;
+        }
+
+        if (connected is false) {
+            _statusMessage = string.IsNullOrWhiteSpace(message)
+                ? "HaloPSA connection failed."
+                : message;
+            _statusSeverity = Severity.Error;
+            return;
+        }
+
+        _statusMessage = string.IsNullOrWhiteSpace(message)
+            ? "HaloPSA credentials are saved. Check the connection to confirm they work."
+            : message;
+        _statusSeverity = Severity.Info;
+    }
+
+    private sealed class HaloPsaConnectionDto {
+        public Guid Id { get; set; }
+        public string InstanceUrl { get; set; } = string.Empty;
+        public string ClientId { get; set; } = string.Empty;
+        public bool HasClientSecret { get; set; }
+        public bool? LastCheckSucceeded { get; set; }
+        public string? LastCheckMessage { get; set; }
+        public string? LastCheckLiveFact { get; set; }
+    }
+
+    private sealed class HaloPsaCheckDto {
+        public bool Connected { get; set; }
+        public string? Message { get; set; }
+        public string? LiveFact { get; set; }
+    }
+
+    private sealed class SaveForm {
+        public string InstanceUrl { get; set; } = string.Empty;
+        public string ClientId { get; set; } = string.Empty;
+        public string? ClientSecret { get; set; }
+    }
+}
