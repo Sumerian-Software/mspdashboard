@@ -1,19 +1,19 @@
 using Microsoft.EntityFrameworkCore;
-using mspdashboard.Core.Data;
-using mspdashboard.Core.Entities;
+using mspdashboard.Identity.Data;
+using mspdashboard.Identity.Entities;
 using mspdashboard.Identity.Features.Sso;
 using mspdashboard.Identity.Security;
 
 namespace mspdashboard.Identity.Services;
 
 public sealed class SsoAdminService : ISsoAdminService {
-    private readonly ApplicationDbContext _db;
+    private readonly IdentityDbContext _db;
     private readonly ITenantContextAccessor _tenantAccessor;
     private readonly SsoSecretProtector _secretProtector;
     private readonly ISsoOidcSchemeInvalidator _schemeInvalidator;
 
     public SsoAdminService(
-        ApplicationDbContext db,
+        IdentityDbContext db,
         ITenantContextAccessor tenantAccessor,
         SsoSecretProtector secretProtector,
         ISsoOidcSchemeInvalidator schemeInvalidator) {

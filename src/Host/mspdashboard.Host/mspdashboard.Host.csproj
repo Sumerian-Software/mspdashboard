@@ -35,6 +35,7 @@
     <ProjectReference Include="..\..\Modules\Core\mspdashboard.Core\mspdashboard.Core.csproj" />
     <ProjectReference Include="..\..\Modules\Core\mspdashboard.Core.Contracts\mspdashboard.Core.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Identity\mspdashboard.Identity\mspdashboard.Identity.csproj" />
+    <ProjectReference Include="..\..\Modules\Identity\mspdashboard.Identity.Contracts\mspdashboard.Identity.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

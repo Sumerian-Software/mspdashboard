@@ -2,9 +2,8 @@ using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using mspdashboard.Core.Data;
+using mspdashboard.Identity.Contracts;
 using mspdashboard.Identity.Security;
 using mspdashboard.Identity.Services;
 
@@ -46,12 +45,10 @@ public sealed class DynamicOidcSchemeManager : ISsoOidcSchemeInvalidator {
             }
 
             await using var scope = _scopeFactory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var providers = scope.ServiceProvider.GetRequiredService<ISsoProviderRuntime>();
             var protector = scope.ServiceProvider.GetRequiredService<SsoSecretProtector>();
 
-            var provider = await db.TenantSsoProviders.AsNoTracking()
-                .IgnoreQueryFilters()
-                .FirstOrDefaultAsync(p => p.Id == providerId && p.IsEnabled, cancellationToken);
+            var provider = await providers.FindEnabledAsync(providerId, cancellationToken);
             if (provider is null) {
                 return false;
             }

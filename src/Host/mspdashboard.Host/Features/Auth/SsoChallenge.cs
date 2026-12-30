@@ -1,12 +1,15 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using mspdashboard.Core.Data;
-using mspdashboard.Host.Authentication;
+using Wolverine.Attributes;
 using Wolverine.Http;
+using mspdashboard.Host.Authentication;
+using mspdashboard.Identity.Contracts;
+using mspdashboard.Identity.Data;
 
 namespace mspdashboard.Host.Features.Auth;
+
+[Transactional(typeof(IdentityDbContext))]
 
 public static class SsoChallengeHandler {
     [AllowAnonymous]
@@ -15,12 +18,10 @@ public static class SsoChallengeHandler {
         Guid providerId,
         [FromQuery] string? returnUrl,
         HttpContext httpContext,
-        ApplicationDbContext db,
+        ISsoProviderRuntime ssoProviders,
         DynamicOidcSchemeManager schemeManager,
         CancellationToken cancellationToken) {
-        var provider = await db.TenantSsoProviders.AsNoTracking()
-            .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.Id == providerId && p.IsEnabled, cancellationToken);
+        var provider = await ssoProviders.FindEnabledAsync(providerId, cancellationToken);
         if (provider is null) {
             return Results.NotFound(new { error = "SSO provider not found." });
         }

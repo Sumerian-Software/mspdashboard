@@ -1,6 +1,6 @@
 using FluentValidation;
 
-namespace mspdashboard.Identity.Features.Tenants;
+namespace mspdashboard.Core.Features.Tenants;
 
 public sealed class CreateTenantCommandValidator : AbstractValidator<CreateTenantCommand> {
     public CreateTenantCommandValidator() {

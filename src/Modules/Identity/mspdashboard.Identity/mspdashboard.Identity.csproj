@@ -12,15 +12,17 @@
 
   <ItemGroup>
     <PackageReference Include="FluentValidation" Version="12.2.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageReference Include="WolverineFx" Version="6.64.0" />
     <PackageReference Include="WolverineFx.Http" Version="6.64.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Core\mspdashboard.Core\mspdashboard.Core.csproj" />
     <ProjectReference Include="..\..\Core\mspdashboard.Core.Contracts\mspdashboard.Core.Contracts.csproj" />
+    <ProjectReference Include="..\mspdashboard.Identity.Contracts\mspdashboard.Identity.Contracts.csproj" />
     <ProjectReference Include="..\..\..\Shared\mspdashboard.Shared\mspdashboard.Shared.csproj" />
   </ItemGroup>
 

@@ -1,4 +1,4 @@
-namespace mspdashboard.Identity.Features.Tenants;
+namespace mspdashboard.Core.Features.Tenants;
 
 public record CreateTenantCommand(
     string Subdomain,

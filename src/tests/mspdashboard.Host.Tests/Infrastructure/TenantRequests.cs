@@ -1,7 +1,8 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using mspdashboard.Identity.Features.Tenants;
+using mspdashboard.Core.Contracts;
+using mspdashboard.Core.Features.Tenants;
 
 namespace mspdashboard.Host.Tests.Infrastructure;
 

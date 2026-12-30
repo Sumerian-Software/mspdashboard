@@ -1,9 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Caching.Distributed;
-using mspdashboard.Core.Contracts;
+using Wolverine.Attributes;
 using Wolverine.Http;
+using mspdashboard.Core.Contracts;
 
 namespace mspdashboard.Host.Features.Health;
+
+[NonTransactional]
 
 public static class GetHealthEndpoint {
     [AllowAnonymous]

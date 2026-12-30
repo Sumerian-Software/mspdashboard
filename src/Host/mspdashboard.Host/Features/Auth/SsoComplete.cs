@@ -1,9 +1,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using mspdashboard.Host.Services;
+using Wolverine.Attributes;
 using Wolverine.Http;
+using mspdashboard.Host.Services;
+using mspdashboard.Identity.Data;
 
 namespace mspdashboard.Host.Features.Auth;
+
+[Transactional(typeof(IdentityDbContext))]
 
 public static class SsoCompleteHandler {
     [AllowAnonymous]
