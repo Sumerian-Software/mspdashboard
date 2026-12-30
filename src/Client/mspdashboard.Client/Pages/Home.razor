@@ -1,16 +1,61 @@
 @page "/"
 @using Microsoft.AspNetCore.Components.Authorization
+@using System.Net.Http.Json
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider AuthStateProvider
+@inject HttpClient Http
 
 <AuthorizeView>
     <Authorized>
         <PageTitle>Dashboard - MSP Dashboard</PageTitle>
         <MudText Typo="Typo.h3" GutterBottom="true">Dashboard</MudText>
         <MudText Class="mb-4">Signed in as @context.User.Identity?.Name</MudText>
-        <MudText>No integrations are connected yet.</MudText>
+        @if (_statusLoading) {
+            <MudProgressLinear Indeterminate="true" />
+        } else if (_status?.Connected is true) {
+            <MudAlert Severity="Severity.Success">
+                HaloPSA is connected.
+                @if (!string.IsNullOrWhiteSpace(_status.LiveFact)) {
+                    <span> @_status.LiveFact</span>
+                }
+            </MudAlert>
+        } else if (_status?.Connected is false) {
+            <MudAlert Severity="Severity.Error">
+                HaloPSA connection failed.
+                @if (!string.IsNullOrWhiteSpace(_status.Message)) {
+                    <span> @_status.Message</span>
+                }
+            </MudAlert>
+        } else {
+            <MudText>@(_status?.Message ?? "No integrations are connected yet.")</MudText>
+        }
     </Authorized>
     <NotAuthorized>
         <RedirectToLogin />
     </NotAuthorized>
 </AuthorizeView>
+
+@code {
+    private bool _statusLoading = true;
+    private HaloPsaStatusDto? _status;
+
+    protected override async Task OnInitializedAsync() {
+        try {
+            var response = await Http.GetAsync("api/integrations/halopsa/status");
+            if (response.IsSuccessStatusCode) {
+                _status = await response.Content.ReadFromJsonAsync<HaloPsaStatusDto>();
+            }
+        } catch {
+            _status = null;
+        } finally {
+            _statusLoading = false;
+        }
+    }
+
+    private sealed class HaloPsaStatusDto {
+        public bool Configured { get; set; }
+        public bool? Connected { get; set; }
+        public string? Message { get; set; }
+        public string? LiveFact { get; set; }
+    }
+}

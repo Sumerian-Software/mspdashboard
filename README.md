@@ -23,6 +23,7 @@ src/
   Modules/
     Core/     Tenant directory, cache, and tenant APIs
     Identity/ Login, first-run setup, SSO admin, and API keys
+    Integrations/ HaloPSA connection credentials and unattended client-credentials check
   Shared/     Shared types used by the client and server
 ```
 
