@@ -1,0 +1,4 @@
+# Local Docker run from the repository root:
+#   docker compose up --build
+include:
+  - path: src/docker-compose.yml

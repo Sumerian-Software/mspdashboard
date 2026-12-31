@@ -34,36 +34,64 @@ The solution file is `src/mspdashboard.slnx`.
 ## Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (see `global.json`; currently 10.0.404, with `rollForward: latestFeature`)
-- PostgreSQL and Redis, or Docker to run them from the compose files
+- PostgreSQL. Redis is optional at runtime; without a Redis connection string the host uses an in-memory cache.
+- Docker, for the Docker and Compose paths, and to start PostgreSQL and Redis for a single-process run when those services are not already installed
 
-## Run locally with Docker
+A self-hosted install can run as a single process, in Docker, or in Kubernetes. PostgreSQL stays a separate service in every mode. The app is not embedded in SQLite.
 
-From the `src` directory:
+## Single process
 
-```bash
-docker compose up --build
-```
-
-This starts PostgreSQL, Redis, and the host in the Development environment at [http://localhost:8080](http://localhost:8080). First-run setup is enabled, and Development seeding creates a demo tenant admin at `admin@demo.local` with password `DevAdmin!234`. That account is seeded only when `ASPNETCORE_ENVIRONMENT` is `Development` (disable it with `SeedDemoData=false` if you do not want it).
-
-## Run locally with `dotnet`
-
-Start PostgreSQL and Redis first. Default connection strings in `src/Host/mspdashboard.Host/appsettings.json` are:
+The app runs as one `dotnet` host process. PostgreSQL and Redis are external. Default connection strings in `src/Host/mspdashboard.Host/appsettings.json` are:
 
 - PostgreSQL: `Host=localhost;Database=mspdashboard;Username=postgres;Password=postgres`
 - Redis: `localhost:6379`
 
-Then run the host in Development (required for demo seeding, first-run setup, and starting without a JWT secret):
+One command starts PostgreSQL and Redis when they are not already listening, then starts the host:
+
+```bash
+./scripts/run-single.sh
+```
+
+That script runs the host in Development at [http://localhost:5000](http://localhost:5000). Development seeding creates a demo tenant admin at `admin@demo.local` with password `DevAdmin!234`. That account is seeded only when `ASPNETCORE_ENVIRONMENT` is `Development` (disable it with `SeedDemoData=false` if you do not want it).
+
+If PostgreSQL and Redis are already running, the same host process can be started on its own:
 
 ```bash
 dotnet run --project src/Host/mspdashboard.Host --environment Development
 ```
 
-Without a `launchSettings.json`, Kestrel listens on [http://localhost:5000](http://localhost:5000) by default. Set `ASPNETCORE_URLS` if you want a different URL. On startup the host applies EF Core migrations when it is using PostgreSQL.
+Without a `launchSettings.json`, Kestrel listens on port 5000. Set `ASPNETCORE_URLS` if you want a different URL. On startup the host applies EF Core migrations when it is using PostgreSQL.
 
 In Development, first-run setup is allowed (`Setup:AllowFirstRun` in `appsettings.Development.json`). If no organization exists yet, the setup page can create the first one. After the demo seeder has run, a tenant already exists, so setup is no longer required and you can sign in as `admin@demo.local`.
 
-## Self-hosting
+For a Production-like single-process run, set a JWT secret and the environment first:
+
+```bash
+export ASPNETCORE_ENVIRONMENT=Production
+export JwtSettings__Secret="$(openssl rand -base64 32)"
+export Setup__AllowFirstRun=true
+./scripts/run-single.sh
+```
+
+## Docker
+
+`src/Dockerfile` builds the host image. Compose starts PostgreSQL, Redis, and that image.
+
+From the repository root:
+
+```bash
+docker compose up --build
+```
+
+The same stack can be started from `src`:
+
+```bash
+docker compose up --build
+```
+
+This runs the host in Development at [http://localhost:8080](http://localhost:8080).
+
+## Self-hosting with Docker
 
 Use the self-host overlay, which runs the host in Production. A JWT signing secret of at least 32 characters is required (see below). No demo user is seeded.
 
@@ -71,10 +99,25 @@ From the repository root:
 
 ```bash
 export JWT_SECRET="$(openssl rand -base64 32)"
+docker compose -f docker-compose.yml -f docker-compose.selfhost.yml up -d --build
+```
+
+The same overlay is available under `src`:
+
+```bash
 docker compose -f src/docker-compose.yml -f src/docker-compose.selfhost.yml up -d --build
 ```
 
 The overlay sets `Setup__AllowFirstRun=true` so the first visit can create one organization. After that, remove `Setup__AllowFirstRun` (or set it to `false`) and recreate the host service. In Production, first-run setup is off unless you enable it this way.
+
+## Kubernetes
+
+Self-contained manifests for the app, PostgreSQL, and Redis are in [`deploy/kubernetes`](deploy/kubernetes/README.md). Replace the placeholder Secret values before applying. These files are for an MSP cluster. They do not change the hosted service.
+
+```bash
+docker build -t mspdashboard:local src
+kubectl apply -k deploy/kubernetes
+```
 
 ## JWT secret
 
@@ -84,7 +127,7 @@ Outside Development, `JwtSettings:Secret` is required or the app will not start.
 openssl rand -base64 32
 ```
 
-The self-host compose file reads this from `JWT_SECRET`. The same secret signs API tokens (below) and validates `Authorization: Bearer` requests. In Development the host can start without a secret, but token issuance then returns 503 until one is set.
+The self-host compose files read this from `JWT_SECRET`. The same secret signs API tokens (below) and validates `Authorization: Bearer` requests. In Development the host can start without a secret, but token issuance then returns 503 until one is set.
 
 ## API tokens
 
