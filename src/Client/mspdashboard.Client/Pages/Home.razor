@@ -12,22 +12,34 @@
         <MudText Class="mb-4">Signed in as @context.User.Identity?.Name</MudText>
         @if (_statusLoading) {
             <MudProgressLinear Indeterminate="true" />
-        } else if (_status?.Connected is true) {
-            <MudAlert Severity="Severity.Success">
-                HaloPSA is connected.
-                @if (!string.IsNullOrWhiteSpace(_status.LiveFact)) {
-                    <span> @_status.LiveFact</span>
-                }
-            </MudAlert>
-        } else if (_status?.Connected is false) {
-            <MudAlert Severity="Severity.Error">
-                HaloPSA connection failed.
-                @if (!string.IsNullOrWhiteSpace(_status.Message)) {
-                    <span> @_status.Message</span>
-                }
-            </MudAlert>
+        } else if (_items.Count == 0) {
+            <MudText>No integrations are connected yet.</MudText>
         } else {
-            <MudText>@(_status?.Message ?? "No integrations are connected yet.")</MudText>
+            @foreach (var item in _items) {
+                @if (item.Connected is true) {
+                    <MudAlert Severity="Severity.Success" Class="mb-2">
+                        @item.DisplayName is connected.
+                        @if (!string.IsNullOrWhiteSpace(item.LiveFact)) {
+                            <span> @item.LiveFact</span>
+                        }
+                    </MudAlert>
+                } else if (item.Connected is false) {
+                    <MudAlert Severity="Severity.Error" Class="mb-2">
+                        @item.DisplayName connection failed.
+                        @if (!string.IsNullOrWhiteSpace(item.Message)) {
+                            <span> @item.Message</span>
+                        }
+                    </MudAlert>
+                } else if (item.Configured) {
+                    <MudAlert Severity="Severity.Info" Class="mb-2">
+                        @(item.Message ?? $"{item.DisplayName} credentials are saved.")
+                    </MudAlert>
+                }
+            }
+
+            @if (_items.All(i => !i.Configured)) {
+                <MudText>No integrations are connected yet.</MudText>
+            }
         }
     </Authorized>
     <NotAuthorized>
@@ -37,22 +49,28 @@
 
 @code {
     private bool _statusLoading = true;
-    private HaloPsaStatusDto? _status;
+    private List<VendorStatusDto> _items = [];
 
     protected override async Task OnInitializedAsync() {
         try {
-            var response = await Http.GetAsync("api/integrations/halopsa/status");
+            var response = await Http.GetAsync("api/integrations/status");
             if (response.IsSuccessStatusCode) {
-                _status = await response.Content.ReadFromJsonAsync<HaloPsaStatusDto>();
+                var catalog = await response.Content.ReadFromJsonAsync<CatalogDto>();
+                _items = catalog?.Integrations ?? [];
             }
         } catch {
-            _status = null;
+            _items = [];
         } finally {
             _statusLoading = false;
         }
     }
 
-    private sealed class HaloPsaStatusDto {
+    private sealed class CatalogDto {
+        public List<VendorStatusDto> Integrations { get; set; } = [];
+    }
+
+    private sealed class VendorStatusDto {
+        public string DisplayName { get; set; } = string.Empty;
         public bool Configured { get; set; }
         public bool? Connected { get; set; }
         public string? Message { get; set; }

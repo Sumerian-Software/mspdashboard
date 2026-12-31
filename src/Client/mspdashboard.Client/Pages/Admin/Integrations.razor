@@ -1,0 +1,94 @@
+@page "/admin/integrations"
+@attribute [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<PageTitle>Integrations</PageTitle>
+
+<MudText Typo="Typo.h4" GutterBottom="true">Integrations</MudText>
+<MudText Class="mb-4">Save unattended credentials for this tenant, check each connection, and run a read-only first sync. Secrets are never shown again.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else {
+    <MudTable Items="_items" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>Tool</MudTh>
+            <MudTh>Connection</MudTh>
+            <MudTh>Last sync</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.DisplayName</MudTd>
+            <MudTd>@ConnectionLabel(context)</MudTd>
+            <MudTd>@SyncLabel(context)</MudTd>
+            <MudTd>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@Href(context.Provider)">Open</MudButton>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool _loading = true;
+    private List<VendorStatusDto> _items = [];
+
+    protected override async Task OnInitializedAsync() {
+        try {
+            var response = await Http.GetAsync("api/integrations/status");
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not load integrations."), Severity.Error);
+                return;
+            }
+
+            var catalog = await response.Content.ReadFromJsonAsync<CatalogDto>();
+            _items = catalog?.Integrations ?? [];
+        } catch {
+            Snackbar.Add("Could not load integrations. Ensure you are signed in as a tenant admin.", Severity.Error);
+        } finally {
+            _loading = false;
+        }
+    }
+
+    private static string Href(string provider) =>
+        provider == "halopsa" ? "/admin/integrations/halopsa" : $"/admin/integrations/{provider}";
+
+    private static string ConnectionLabel(VendorStatusDto item) {
+        if (!item.Configured) {
+            return "Not configured";
+        }
+
+        return item.Connected switch {
+            true => "Connected",
+            false => "Check failed",
+            _ => "Saved, not checked"
+        };
+    }
+
+    private static string SyncLabel(VendorStatusDto item) {
+        if (item.LastSyncSucceeded is true && item.LastSyncCounts is not null) {
+            return string.Join(", ", item.LastSyncCounts.Select(c => $"{c.Value} {c.Key}"));
+        }
+
+        if (item.LastSyncSucceeded is false) {
+            return item.LastSyncMessage ?? "Sync failed";
+        }
+
+        return "Not synced";
+    }
+
+    private sealed class CatalogDto {
+        public List<VendorStatusDto> Integrations { get; set; } = [];
+    }
+
+    private sealed class VendorStatusDto {
+        public string Provider { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public bool Configured { get; set; }
+        public bool? Connected { get; set; }
+        public bool? LastSyncSucceeded { get; set; }
+        public string? LastSyncMessage { get; set; }
+        public Dictionary<string, int>? LastSyncCounts { get; set; }
+    }
+}
