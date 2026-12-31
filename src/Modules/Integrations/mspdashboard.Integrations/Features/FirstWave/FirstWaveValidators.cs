@@ -26,7 +26,7 @@ public sealed class SaveMicrosoftGraphConnectionRequestValidator : AbstractValid
 public sealed class SaveHuntressConnectionRequestValidator : AbstractValidator<SaveHuntressConnectionRequest> {
     public SaveHuntressConnectionRequestValidator() {
         RuleFor(x => x.ApiBaseUrl).MaximumLength(500);
-        RuleFor(x => x.ApiKey).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.ApiKey).MaximumLength(200);
         RuleFor(x => x.ApiSecret).MaximumLength(1000);
     }
 }

@@ -60,6 +60,7 @@ public class IntegrationsDbContext : DbContext {
         ConfigureVendor<HuntressConnection>(modelBuilder, "HuntressConnections", entity => {
             entity.Property(e => e.ApiBaseUrl).HasMaxLength(500).IsRequired();
             entity.Property(e => e.ApiKey).HasMaxLength(200).IsRequired();
+            entity.Property(e => e.ApiKeyProtected).HasMaxLength(4000);
             entity.Property(e => e.ApiSecretProtected).HasMaxLength(4000).IsRequired();
         });
         ConfigureVendor<ConnectWiseConnection>(modelBuilder, "ConnectWiseConnections", entity => {

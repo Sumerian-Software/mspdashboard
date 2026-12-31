@@ -24,11 +24,11 @@ public sealed record SaveMicrosoftGraphConnectionRequest(
 public sealed record HuntressConnectionDto(
     Guid Id,
     string ApiBaseUrl,
-    string ApiKey,
+    bool HasApiKey,
     bool HasApiSecret,
     ConnectionCheckFields Status);
 
-public sealed record SaveHuntressConnectionRequest(string? ApiBaseUrl, string ApiKey, string? ApiSecret);
+public sealed record SaveHuntressConnectionRequest(string? ApiBaseUrl, string? ApiKey, string? ApiSecret);
 
 public sealed record ConnectWiseConnectionDto(
     Guid Id,

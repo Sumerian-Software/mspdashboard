@@ -24,6 +24,7 @@ public static class IntegrationsServiceCollectionExtensions {
         services.AddHttpContextAccessor();
         services.AddSingleton<HaloPsaSecretProtector>();
         services.AddSingleton<IntegrationSecretProtector>();
+        services.AddScoped<HuntressApiKeyRewriter>();
         services.AddScoped<IntegrationsTenantResolver>();
         services.AddScoped<IHaloPsaAdminService, HaloPsaAdminService>();
         services.AddScoped<FirstWaveConnectionStore>();

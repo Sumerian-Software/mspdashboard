@@ -2,12 +2,14 @@
 #   export JWT_SECRET="$(openssl rand -base64 32)"
 #   docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
 # Put a TLS reverse proxy in front of port 8080. This file does not create DNS.
+# Public first-run stays closed. Create the first organization on loopback.
 services:
   host:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      Setup__AllowFirstRun: "true"
+      Setup__AllowFirstRun: "false"
       JwtSettings__Secret: ${JWT_SECRET:?Set JWT_SECRET to a random string of at least 32 characters}
       ForwardedHeaders__Enabled: "true"
       DataProtection__KeysPath: /var/mspdashboard/keys
       AllowedHosts: portal.mspdashboard.io;localhost;127.0.0.1
+      Cors__AllowedOrigins__0: https://portal.mspdashboard.io

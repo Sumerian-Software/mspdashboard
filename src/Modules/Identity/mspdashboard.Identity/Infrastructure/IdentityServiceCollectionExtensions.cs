@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using mspdashboard.Identity.Contracts;
 using mspdashboard.Identity.Data;
 using mspdashboard.Identity.Entities;
@@ -14,7 +15,8 @@ namespace mspdashboard.Identity.Infrastructure;
 public static class IdentityServiceCollectionExtensions {
     public static IServiceCollection AddDashboardIdentity(
         this IServiceCollection services,
-        IConfiguration configuration) {
+        IConfiguration configuration,
+        IHostEnvironment environment) {
         services.AddHttpContextAccessor();
         services.AddSingleton<SsoSecretProtector>();
         services.AddScoped<IPortalAuthService, PortalAuthService>();
@@ -52,7 +54,9 @@ public static class IdentityServiceCollectionExtensions {
             options.Cookie.Name = "mspdashboard.auth";
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
-            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            options.Cookie.SecurePolicy = environment.IsDevelopment()
+                ? CookieSecurePolicy.SameAsRequest
+                : CookieSecurePolicy.Always;
             options.ExpireTimeSpan = TimeSpan.FromHours(8);
             options.SlidingExpiration = true;
             options.Events.OnRedirectToLogin = context => {

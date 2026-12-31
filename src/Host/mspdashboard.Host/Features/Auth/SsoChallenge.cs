@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Wolverine.Attributes;
 using Wolverine.Http;
 using mspdashboard.Host.Authentication;
+using mspdashboard.Host.Infrastructure;
 using mspdashboard.Identity.Contracts;
 using mspdashboard.Identity.Data;
 
@@ -30,9 +31,7 @@ public static class SsoChallengeHandler {
             return Results.NotFound(new { error = "SSO provider not found." });
         }
 
-        var safeReturn = string.IsNullOrWhiteSpace(returnUrl) || !returnUrl.StartsWith('/')
-            ? "/"
-            : returnUrl;
+        var safeReturn = LocalReturnUrl.Sanitize(returnUrl);
 
         var properties = new AuthenticationProperties {
             RedirectUri = $"/api/auth/sso/complete?returnUrl={Uri.EscapeDataString(safeReturn)}"

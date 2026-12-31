@@ -13,6 +13,7 @@ using mspdashboard.Identity.Infrastructure;
 using mspdashboard.Integrations.Data;
 using mspdashboard.Integrations.Features.HaloPsa;
 using mspdashboard.Integrations.Infrastructure;
+using mspdashboard.Integrations.Security;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.FluentValidation;
@@ -26,28 +27,13 @@ builder.AddDashboardDataProtection();
 builder.AddDashboardForwardedHeaders();
 builder.Services.AddEndpointsApiExplorer();
 builder.AddDashboardSwagger();
-builder.Services.AddDashboardIdentity(builder.Configuration);
+builder.Services.AddDashboardIdentity(builder.Configuration, builder.Environment);
 builder.AddDashboardAuthentication();
 builder.Services.AddScoped<IExternalLoginService, ExternalLoginService>();
 builder.Services.AddWolverineHttp();
 builder.Services.AddRazorPages();
-
-builder.Services.AddCors(options => {
-    options.AddDefaultPolicy(policy => {
-        policy.WithOrigins(
-                "https://*.mspdashboard.io",
-                "https://portal.mspdashboard.io",
-                "http://localhost:8080",
-                "http://localhost:5080",
-                "http://localhost:5090",
-                "http://localhost:5000",
-                "https://localhost:5001")
-            .SetIsOriginAllowedToAllowWildcardSubdomains()
-            .AllowAnyMethod()
-            .AllowAnyHeader()
-            .AllowCredentials();
-    });
-});
+builder.AddDashboardCors();
+builder.AddDashboardRateLimiting();
 
 builder.Services.AddCoreInfrastructure(builder.Configuration);
 builder.Services.AddIntegrations(builder.Configuration);
@@ -113,6 +99,15 @@ try {
         await ModuleDatabaseInitializer.EnsureSqliteTablesAsync(scope.ServiceProvider);
     }
 
+    if (integrationsDb.Database.IsRelational()) {
+        var rewritten = await scope.ServiceProvider
+            .GetRequiredService<HuntressApiKeyRewriter>()
+            .RewriteStoredKeysAsync();
+        if (rewritten > 0) {
+            app.Logger.LogInformation("Protected {Count} stored Huntress API keys.", rewritten);
+        }
+    }
+
     if (app.Environment.IsDevelopment() && app.Configuration.GetValue("SeedDemoData", true)) {
         await DevDataSeeder.SeedAsync(app.Services, app.Logger);
     }
@@ -129,9 +124,11 @@ if (!app.Environment.IsDevelopment()) {
 }
 
 app.UseHttpsRedirection();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
 app.UseCors();
+app.UseRateLimiter();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<ClaimTenantResolutionMiddleware>();

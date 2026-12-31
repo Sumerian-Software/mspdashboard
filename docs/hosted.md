@@ -22,7 +22,7 @@ A host such as Linode can run the published image or this compose overlay in fro
 | `JwtSettings__Secret` | random, 32+ characters | Required. The host will not start without it. |
 | `ConnectionStrings__DefaultConnection` | PostgreSQL | Required. |
 | `ConnectionStrings__Redis` | Redis, or unset | Optional. |
-| `Setup__AllowFirstRun` | `true` until the first organization exists | Then set `false` and recreate the host. |
+| `Setup__AllowFirstRun` | `false` | Keep public first-run closed. Create the first organization on loopback, not through the public site. |
 | `ForwardedHeaders__Enabled` | `true` | Only when a reverse proxy is the public entry. |
 | `DataProtection__KeysPath` | `/var/mspdashboard/keys` | Persist this directory. |
 | `AllowedHosts` | `portal.mspdashboard.io;localhost;127.0.0.1` | Optional tightening for the shared host. |
@@ -56,7 +56,7 @@ Confirm readiness:
 curl -fsS http://127.0.0.1:8080/api/health/ready
 ```
 
-Then open first-run setup, create the first organization, and set `Setup__AllowFirstRun` to `false`.
+The hosted overlay keeps `Setup__AllowFirstRun` false so the public site cannot create the first organization.
 
 Point public DNS for `portal.mspdashboard.io` at the host only when the owner asks. This document does not create that record.
 

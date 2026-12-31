@@ -39,7 +39,7 @@ Default scopes when omitted on create: `openid profile email`.
 |------|-----------|
 | Microsoft Entra ID | `https://login.microsoftonline.com/{directory-tenant-id}/v2.0` (any `https://login.microsoftonline.com/...` path is accepted) |
 | Google | `https://accounts.google.com` (trailing slash allowed) |
-| Generic OIDC | Absolute issuer URL that serves `/.well-known/openid-configuration` (http or https) |
+| Generic OIDC | Absolute HTTPS issuer URL that serves `/.well-known/openid-configuration` |
 
 ## Redirect URI at the identity provider
 
