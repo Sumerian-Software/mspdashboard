@@ -5,14 +5,14 @@
 <AuthorizeView>
     <Authorized>
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mr-4">
-            <MudText Typo="Typo.caption" Style="color: white; white-space: nowrap;">@(_helper ?? "Client")</MudText>
+            <MudText Typo="Typo.caption" Style="white-space: nowrap;">@(_helper ?? "Client")</MudText>
             <MudSelect T="string"
                    Value="_value"
                    ValueChanged="OnChanged"
                    Variant="Variant.Outlined"
                    Margin="Margin.Dense"
                    Dense="true"
-                   Style="min-width: 180px; max-width: 240px; background: rgba(255,255,255,0.12);">
+                   Style="min-width: 180px; max-width: 240px;">
             <MudSelectItem T="string" Value="@AllClients">All clients</MudSelectItem>
             @foreach (var client in Filter.Clients) {
                 <MudSelectItem T="string" Value="@client.Id.ToString("D")">@client.DisplayName</MudSelectItem>

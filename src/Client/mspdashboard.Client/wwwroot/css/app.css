@@ -1,0 +1,55 @@
+:root {
+  --primary: #667eea;
+  --primary-strong: #4338ca;
+  --secondary: #764ba2;
+  --success: #059669;
+  --text: #1e293b;
+  --muted: #64748b;
+  --bg: #ffffff;
+  --bg-muted: #f8fafc;
+  --surface: #ffffff;
+  --line: #e2e8f0;
+}
+
+html[data-theme="dark"] {
+  --primary: #818cf8;
+  --primary-strong: #a5b4fc;
+  --secondary: #c4b5fd;
+  --success: #34d399;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --bg: #0f172a;
+  --bg-muted: #1e293b;
+  --surface: #1e293b;
+  --line: #334155;
+}
+
+html, body {
+  font-family: Inter, Roboto, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+a,
+.mud-link,
+.mud-nav-link.active:not(.mud-nav-link-disabled) {
+  color: var(--primary-strong);
+}
+
+.mud-button-filled-primary {
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.35);
+}
+
+.mud-appbar {
+  border-bottom: 1px solid var(--line);
+}
+
+.mud-drawer {
+  border-right: 1px solid var(--line);
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}

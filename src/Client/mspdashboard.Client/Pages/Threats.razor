@@ -1,0 +1,103 @@
+@page "/threats"
+@attribute [Authorize]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject EstateClientFilter Filter
+@implements IDisposable
+
+<PageTitle>Threats - MSP Dashboard</PageTitle>
+<MudText Typo="Typo.h3" GutterBottom="true">Threats</MudText>
+<MudText Class="mb-4">Public known-exploited advisories matched to product and vendor names already in this estate. Each row shows the advisory title, affected product, severity when NVD publishes it, and a source link. Exploit steps are not shown. Nothing here is invented when the stack or the feed has no matching data.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else if (_error is not null) {
+    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+} else if (_threats is null || !_threats.HasStackData) {
+    <MudAlert Severity="Severity.Info" Class="mb-4">
+        @if (Filter.ClientId is null) {
+            <span>No stack data is stored yet. Connect a tool or sync devices, then return here to match public advisories to that stack.</span>
+        } else {
+            <span>No stored tools or devices for this client can be matched to public advisories yet.</span>
+        }
+    </MudAlert>
+} else if (!_threats.FeedSucceeded) {
+    <MudAlert Severity="Severity.Error" Class="mb-4">
+        @(_threats.FeedFailure ?? "The public threat feed could not be reached.")
+    </MudAlert>
+} else if (_threats.Threats.Count == 0) {
+    <MudAlert Severity="Severity.Info" Class="mb-4">
+        The @_threats.SourceName feed was read, and none of its advisories matched a product or vendor already in this estate.
+        <MudLink Href="@_threats.SourceUrl" Target="_blank">Open source</MudLink>
+    </MudAlert>
+} else {
+    <MudText Class="mb-3">
+        @_threats.MatchCount matching advisories from @_threats.SourceName.
+        Showing the newest @_threats.Threats.Count.
+        <MudLink Href="@_threats.SourceUrl" Target="_blank">Open source catalog</MudLink>
+    </MudText>
+    <MudTable Items="_threats.Threats" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>Advisory</MudTh>
+            <MudTh>Affected product</MudTh>
+            <MudTh>Severity</MudTh>
+            <MudTh>Tools</MudTh>
+            <MudTh>Clients</MudTh>
+            <MudTh>Devices</MudTh>
+            <MudTh>Source</MudTh>
+        </HeaderContent>
+        <RowTemplate Context="threat">
+            <MudTd>@threat.Title</MudTd>
+            <MudTd>@threat.AffectedProduct</MudTd>
+            <MudTd>@(threat.Severity ?? "Not published")</MudTd>
+            <MudTd>@Join(threat.Tools)</MudTd>
+            <MudTd>@Join(threat.Clients)</MudTd>
+            <MudTd>@Join(threat.Devices)</MudTd>
+            <MudTd>
+                <MudLink Href="@threat.SourceUrl" Target="_blank">@threat.SourceName</MudLink>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool _loading = true;
+    private string? _error;
+    private EstateThreatListDto? _threats;
+
+    protected override async Task OnInitializedAsync() {
+        Filter.Changed += OnFilterChanged;
+        await Filter.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async void OnFilterChanged() {
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync() {
+        _loading = true;
+        _error = null;
+        try {
+            var response = await Http.GetAsync($"api/estate/threats{Filter.QuerySuffix()}");
+            if (!response.IsSuccessStatusCode) {
+                _error = await ProblemDetailsReader.ReadMessageAsync(response, "Could not load threats.");
+                return;
+            }
+
+            _threats = await response.Content.ReadFromJsonAsync<EstateThreatListDto>();
+        } catch {
+            _error = "Could not load threats.";
+        } finally {
+            _loading = false;
+        }
+    }
+
+    public void Dispose() {
+        Filter.Changed -= OnFilterChanged;
+    }
+
+    private static string Join(IReadOnlyList<string> values) =>
+        values.Count == 0 ? "—" : string.Join(", ", values);
+}

@@ -9,7 +9,7 @@
     <Authorized>
         <PageTitle>Overview - MSP Dashboard</PageTitle>
         <MudText Typo="Typo.h3" GutterBottom="true">Overview</MudText>
-        <MudText Class="mb-4">Signed in as @context.User.Identity?.Name. MSPDashboard aligns tools, inventory, people, and devices from stored sync snapshots, then calls out device gaps for later reporting and automation.</MudText>
+        <MudText Class="mb-4">Signed in as @context.User.Identity?.Name. MSPDashboard aligns tools, inventory, people, and devices from stored sync snapshots, then calls out device gaps and public advisories for products already in this stack.</MudText>
 
         @if (_loading) {
             <MudProgressLinear Indeterminate="true" />

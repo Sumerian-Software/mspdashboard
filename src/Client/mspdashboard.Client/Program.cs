@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using mspdashboard.Client;
 using mspdashboard.Client.Auth;
 using mspdashboard.Client.Estate;
+using mspdashboard.Client.Theme;
 using MudBlazor.Services;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
@@ -21,6 +22,7 @@ builder.Services.AddScoped<PortalAuthStateProvider>();
 builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<PortalAuthStateProvider>());
 builder.Services.AddScoped<AuthApiClient>();
 builder.Services.AddScoped<EstateClientFilter>();
+builder.Services.AddScoped<ThemeState>();
 builder.Services.AddAuthorizationCore();
 builder.Services.AddMudServices();
 
