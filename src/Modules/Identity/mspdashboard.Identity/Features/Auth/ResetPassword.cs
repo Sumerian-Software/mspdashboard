@@ -18,7 +18,7 @@ public static class ResetPasswordHandler {
         var (succeeded, error) = await resets.ResetAsync(request, cancellationToken);
         if (!succeeded) {
             return Results.Json(
-                Problems.BadRequest(error ?? "This reset link is invalid or has expired."),
+                Problems.BadRequest(error ?? "This reset code is invalid or has expired."),
                 statusCode: StatusCodes.Status400BadRequest);
         }
 

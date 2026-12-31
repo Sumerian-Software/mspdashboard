@@ -30,9 +30,9 @@ A host such as Linode can run the published image or this compose overlay in fro
 | `Postmark__ServerToken` | Postmark server API token | Required for hosted invite and password-reset mail. Secret only. `POSTMARK_SERVER_TOKEN` is also read. |
 | `Postmark__FromEmail` | verified sender, for example `noreply@mspdashboard.io` | Required when the token is set. `Postmark__From`, `POSTMARK_FROM_EMAIL`, and `POSTMARK_FROM` are also read. |
 | `Postmark__FromName` | `MSP Dashboard` | Optional. |
-| `App__PublicBaseUrl` | `https://portal.mspdashboard.io` | Used in invite and reset links. |
+| `App__PublicBaseUrl` | `https://portal.mspdashboard.io` | Used in invite mail and the reset-page link. Reset codes stay in the message body. |
 
-Leave Postmark unset only on a host that should log mail instead of sending it. The shared hosted portal should set the token and from-address. This repository does not create the Postmark account, verify the domain, or store the live secret.
+The shared hosted portal should set the token and from-address. If Postmark is unset, the host logs recipient and subject only, and forgot password reports that reset mail is not configured. This repository does not create the Postmark account, verify the domain, or store the live secret.
 
 Self-host Production keeps `AllowedHosts` as `*` and leaves forwarded headers off unless that install also sits behind a proxy.
 

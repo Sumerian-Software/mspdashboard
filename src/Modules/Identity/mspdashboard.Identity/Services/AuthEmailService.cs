@@ -56,10 +56,13 @@ public sealed class AuthEmailService : IAuthEmailService {
 
     public async Task SendPasswordResetAsync(
         ApplicationUser user,
-        string resetUrl,
+        string resetCode,
+        string resetPageUrl,
         CancellationToken cancellationToken) {
         var email = user.Email?.Trim();
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(resetUrl)) {
+        if (string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(resetCode) ||
+            string.IsNullOrWhiteSpace(resetPageUrl)) {
             return;
         }
 
@@ -67,14 +70,16 @@ public sealed class AuthEmailService : IAuthEmailService {
         var company = tenant?.CompanyName ?? "MSP Dashboard";
 
         var text =
-            $"Reset your password for {company}:{Environment.NewLine}{Environment.NewLine}" +
-            $"{resetUrl}{Environment.NewLine}{Environment.NewLine}" +
-            "This link expires after a short time. If you did not ask for a reset, ignore this email.";
+            $"Reset your password for {company}.{Environment.NewLine}{Environment.NewLine}" +
+            $"Reset code: {resetCode}{Environment.NewLine}{Environment.NewLine}" +
+            $"Enter that code at {resetPageUrl} with this email address and a new password.{Environment.NewLine}{Environment.NewLine}" +
+            "This code expires in one hour. If you did not ask for a reset, ignore this email.";
 
         var html =
-            $"<p>Reset your password for {WebUtility.HtmlEncode(company)}:</p>" +
-            $"<p><a href=\"{WebUtility.HtmlEncode(resetUrl)}\">{WebUtility.HtmlEncode(resetUrl)}</a></p>" +
-            "<p>This link expires after a short time. If you did not ask for a reset, ignore this email.</p>";
+            $"<p>Reset your password for {WebUtility.HtmlEncode(company)}.</p>" +
+            $"<p>Reset code: <strong>{WebUtility.HtmlEncode(resetCode)}</strong></p>" +
+            $"<p>Enter that code at <a href=\"{WebUtility.HtmlEncode(resetPageUrl)}\">{WebUtility.HtmlEncode(resetPageUrl)}</a> with this email address and a new password.</p>" +
+            "<p>This code expires in one hour. If you did not ask for a reset, ignore this email.</p>";
 
         await SendSafeAsync(
             new EmailMessage(email, "Reset your MSP Dashboard password", text, html),

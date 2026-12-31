@@ -21,7 +21,7 @@ public sealed record ForgotPasswordRequest(string Email, string? TenantSubdomain
 
 public sealed record ResetPasswordRequest(
     string Email,
-    string Token,
+    string Code,
     string Password,
     string? TenantSubdomain);
 

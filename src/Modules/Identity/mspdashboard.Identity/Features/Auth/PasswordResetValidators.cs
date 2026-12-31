@@ -19,9 +19,9 @@ public sealed class ResetPasswordRequestValidator : AbstractValidator<ResetPassw
             .NotEmpty()
             .MaximumLength(256);
 
-        RuleFor(x => x.Token)
+        RuleFor(x => x.Code)
             .NotEmpty()
-            .MaximumLength(2048);
+            .MaximumLength(64);
 
         RuleFor(x => x.Password)
             .NotEmpty();

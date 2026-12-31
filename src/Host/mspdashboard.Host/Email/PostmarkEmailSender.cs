@@ -26,6 +26,8 @@ public sealed class PostmarkEmailSender : IEmailSender {
         _logger = logger;
     }
 
+    public bool CanSend => true;
+
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default) {
         var options = _options.Value;
         var fromEmail = options.FromEmail?.Trim();

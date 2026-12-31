@@ -56,18 +56,23 @@ public sealed class AuthApiClient {
             email,
             tenantSubdomain
         });
+        if ((int)response.StatusCode == 503) {
+            return (false, await ProblemDetailsReader.ReadMessageAsync(
+                response, "Password reset mail is not configured."));
+        }
+
         if (!response.IsSuccessStatusCode) {
-            return (false, await ProblemDetailsReader.ReadMessageAsync(response, "Could not send a reset email."));
+            return (false, await ProblemDetailsReader.ReadMessageAsync(response, "Could not request a reset code."));
         }
 
         return (true, null);
     }
 
     public async Task<(bool Succeeded, string? Error)> ResetPasswordAsync(
-        string email, string token, string password, string? tenantSubdomain) {
+        string email, string code, string password, string? tenantSubdomain) {
         var response = await _http.PostAsJsonAsync("api/auth/reset-password", new {
             email,
-            token,
+            code,
             password,
             tenantSubdomain
         });

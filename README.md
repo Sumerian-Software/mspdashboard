@@ -141,7 +141,9 @@ Postmark sends invite mail when a tenant admin creates a user, and password-rese
 | `Postmark:MessageStream` | `Postmark__MessageStream` | Optional. Defaults to `outbound`. |
 | `App:PublicBaseUrl` | `App__PublicBaseUrl` or `PUBLIC_BASE_URL` | Optional public origin for links in mail. Hosted should set `https://portal.mspdashboard.io`. |
 
-When the token or from-address is missing, the host logs that the email would have been sent and keeps running. Self-hosted installs do not need Postmark. For a local Production-like run you can store the token with `dotnet user-secrets` on the host project.
+When the token or from-address is missing, the host logs the recipient and subject only and keeps running. Message bodies, reset codes, and reset URLs are not written to the log. Self-hosted installs do not need Postmark. For a local Production-like run you can store the token with `dotnet user-secrets` on the host project.
+
+Forgot password emails a one-hour reset code in the message body. The reset page is `/reset-password` with no code in the URL. Only a SHA-256 hash of the code is stored. If Postmark is unset, forgot password returns that reset mail is not configured and does not claim a code was sent.
 
 Creating a user still requires a password so an install without outbound mail can sign the new user in. The invite email tells that user to sign in and to use Forgot password if they need a new password.
 
