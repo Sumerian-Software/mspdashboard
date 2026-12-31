@@ -16,6 +16,9 @@ namespace mspdashboard.Integrations.Data.Migrations
                 type: "character varying(4000)",
                 maxLength: 4000,
                 nullable: true);
+
+            // Existing plaintext ApiKey values are rewritten after migrate by HuntressApiKeyRewriter.
+            // Data Protection needs the host key ring, so this migration only adds the column.
         }
 
         /// <inheritdoc />

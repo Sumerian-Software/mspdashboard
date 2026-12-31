@@ -224,19 +224,33 @@ public sealed class HuntressAdminService : IFirstWaveAdminService {
     public const string Provider = "huntress";
     private readonly FirstWaveConnectionStore _store;
     private readonly IntegrationSecretProtector _secrets;
+    private readonly HuntressApiKeyRewriter _keys;
     private readonly HuntressClient _client;
 
-    public HuntressAdminService(FirstWaveConnectionStore store, IntegrationSecretProtector secrets, HuntressClient client) {
+    public HuntressAdminService(
+        FirstWaveConnectionStore store,
+        IntegrationSecretProtector secrets,
+        HuntressApiKeyRewriter keys,
+        HuntressClient client) {
         _store = store;
         _secrets = secrets;
+        _keys = keys;
         _client = client;
     }
 
     public bool HasTenantContext => _store.HasTenantContext;
 
     public async Task<HuntressConnectionDto?> GetAsync(CancellationToken cancellationToken) {
-        var entity = await _store.FindAsync<HuntressConnection>(true, cancellationToken);
-        return entity is null ? null : ToDto(entity);
+        var entity = await _store.FindAsync<HuntressConnection>(false, cancellationToken);
+        if (entity is null) {
+            return null;
+        }
+
+        if (_keys.Rewrite(entity)) {
+            await _store.Db.SaveChangesAsync(cancellationToken);
+        }
+
+        return ToDto(entity);
     }
 
     public async Task<VendorStatusDto> GetStatusAsync(CancellationToken cancellationToken) {
@@ -275,6 +289,8 @@ public sealed class HuntressAdminService : IFirstWaveAdminService {
             if (!string.IsNullOrWhiteSpace(request.ApiKey)) {
                 entity.ApiKeyProtected = _secrets.Protect(IntegrationSecretPurposes.HuntressApiKey, request.ApiKey.Trim());
                 entity.ApiKey = string.Empty;
+            } else {
+                _keys.Rewrite(entity);
             }
 
             if (!string.IsNullOrWhiteSpace(request.ApiSecret)) {
@@ -321,6 +337,10 @@ public sealed class HuntressAdminService : IFirstWaveAdminService {
         }
 
         try {
+            if (_keys.Rewrite(entity)) {
+                await _store.Db.SaveChangesAsync(cancellationToken);
+            }
+
             var apiKey = ReadApiKey(entity);
             if (string.IsNullOrWhiteSpace(apiKey)) {
                 return (null, null, null, "The stored Huntress API key is missing.");

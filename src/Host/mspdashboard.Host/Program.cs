@@ -13,6 +13,7 @@ using mspdashboard.Identity.Infrastructure;
 using mspdashboard.Integrations.Data;
 using mspdashboard.Integrations.Features.HaloPsa;
 using mspdashboard.Integrations.Infrastructure;
+using mspdashboard.Integrations.Security;
 using Wolverine;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.FluentValidation;
@@ -96,6 +97,15 @@ try {
                db.Database.IsRelational() &&
                db.Database.ProviderName?.Contains("Sqlite", StringComparison.Ordinal) == true) {
         await ModuleDatabaseInitializer.EnsureSqliteTablesAsync(scope.ServiceProvider);
+    }
+
+    if (integrationsDb.Database.IsRelational()) {
+        var rewritten = await scope.ServiceProvider
+            .GetRequiredService<HuntressApiKeyRewriter>()
+            .RewriteStoredKeysAsync();
+        if (rewritten > 0) {
+            app.Logger.LogInformation("Protected {Count} stored Huntress API keys.", rewritten);
+        }
     }
 
     if (app.Environment.IsDevelopment() && app.Configuration.GetValue("SeedDemoData", true)) {
