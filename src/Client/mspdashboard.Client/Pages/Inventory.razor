@@ -1,0 +1,81 @@
+@page "/inventory"
+@attribute [Authorize]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject EstateClientFilter Filter
+@implements IDisposable
+
+<PageTitle>Inventory - MSP Dashboard</PageTitle>
+<MudText Typo="Typo.h3" GutterBottom="true">Inventory</MudText>
+<MudText Class="mb-4">Devices, agents, and configurations already stored from a successful sync. Nothing on this page is invented when a vendor has not synced.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else if (_error is not null) {
+    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+} else if (_records.Count == 0) {
+    <MudAlert Severity="Severity.Info" Class="mb-4">
+        @if (Filter.ClientId is null) {
+            <span>No inventory has been synced yet. Connect NinjaOne, Microsoft Graph, Huntress, IT Glue, or a client Microsoft tenant, then run Sync now. Stored devices, agents, configurations, and Intune devices will appear here.</span>
+        } else {
+            <span>No stored inventory is mapped to this client.</span>
+        }
+    </MudAlert>
+} else {
+    <MudTable Items="_records" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>Name</MudTh>
+            <MudTh>Type</MudTh>
+            <MudTh>Tool</MudTh>
+            <MudTh>Id</MudTh>
+            <MudTh>Synced</MudTh>
+        </HeaderContent>
+        <RowTemplate Context="record">
+            <MudTd>@record.DisplayName</MudTd>
+            <MudTd>@record.ResourceType</MudTd>
+            <MudTd>@record.ProviderDisplayName</MudTd>
+            <MudTd>@record.ExternalId</MudTd>
+            <MudTd>@record.SyncedAt.ToLocalTime().ToString("g")</MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool _loading = true;
+    private string? _error;
+    private List<EstateRecordDto> _records = [];
+
+    protected override async Task OnInitializedAsync() {
+        Filter.Changed += OnFilterChanged;
+        await Filter.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async void OnFilterChanged() {
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync() {
+        _loading = true;
+        _error = null;
+        try {
+            var response = await Http.GetAsync($"api/estate/inventory{Filter.QuerySuffix()}");
+            if (!response.IsSuccessStatusCode) {
+                _error = await ProblemDetailsReader.ReadMessageAsync(response, "Could not load inventory.");
+                return;
+            }
+
+            var list = await response.Content.ReadFromJsonAsync<EstateRecordListDto>();
+            _records = list?.Records.ToList() ?? [];
+        } catch {
+            _error = "Could not load inventory.";
+        } finally {
+            _loading = false;
+        }
+    }
+
+    public void Dispose() {
+        Filter.Changed -= OnFilterChanged;
+    }
+}

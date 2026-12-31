@@ -1,0 +1,183 @@
+@page "/admin/clients/microsoft"
+@attribute [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<PageTitle>Client Microsoft tenants - MSP Dashboard</PageTitle>
+<MudText Typo="Typo.h4" GutterBottom="true">Client Microsoft tenants</MudText>
+<MudText Class="mb-4">Connect a client Entra tenant directly, not only the MSP's own tenant. The host uses app-only client credentials after that client tenant's admin consent, then reads Entra users and devices, and Intune devices when the tenant exposes them. Those records appear under the mapped MSP client.</MudText>
+<MudAlert Severity="Severity.Info" Class="mb-4">
+    A hosted CSP app that relies on GDAP cannot use third-party app-only consent. This form covers a client admin consenting the app in that tenant. GDAP needs the app-plus-user model, which this form cannot express.
+</MudAlert>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else {
+    @if (_clients.Count == 0) {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            Map an MSP client first. A client Microsoft tenant connection has to belong to a mapped client so its people and devices stay with that client.
+        </MudAlert>
+    }
+
+    @if (_connections.Count == 0) {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            No client Microsoft tenants are connected yet.
+        </MudAlert>
+    } else {
+        <MudTable Items="_connections" Hover="true" Dense="true" Class="mb-6">
+            <HeaderContent>
+                <MudTh>Mapped client</MudTh>
+                <MudTh>Entra tenant</MudTh>
+                <MudTh>Connection</MudTh>
+                <MudTh>Last sync</MudTh>
+                <MudTh>Intune</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate Context="connection">
+                <MudTd>@connection.EstateClientDisplayName</MudTd>
+                <MudTd>@connection.DirectoryTenantId</MudTd>
+                <MudTd>@CheckLabel(connection)</MudTd>
+                <MudTd>@SyncLabel(connection)</MudTd>
+                <MudTd>@(connection.IntuneMessage ?? "Not synced")</MudTd>
+                <MudTd>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => CheckAsync(connection.Id))" Disabled="_busy">Check</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="@(() => SyncAsync(connection.Id))" Disabled="_busy">Sync</MudButton>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+
+    <MudText Typo="Typo.h6" Class="mb-3">Connect a client tenant</MudText>
+    <MudSelect T="string" @bind-Value="_estateClientId" Label="Mapped MSP client" Variant="Variant.Outlined" Class="mb-3" Style="max-width: 360px;">
+        @foreach (var client in _clients) {
+            <MudSelectItem T="string" Value="@client.Id.ToString("D")">@client.DisplayName</MudSelectItem>
+        }
+    </MudSelect>
+    <MudTextField @bind-Value="_directoryTenantId" Label="Client Entra tenant ID" Variant="Variant.Outlined" Class="mb-3" Style="max-width: 360px;" />
+    <MudTextField @bind-Value="_clientId" Label="Client ID" Variant="Variant.Outlined" Class="mb-3" Style="max-width: 360px;" />
+    <MudTextField @bind-Value="_clientSecret" Label="Client secret" Variant="Variant.Outlined" InputType="InputType.Password" Class="mb-3" Style="max-width: 360px;"
+                  HelperText="The secret is never shown again." />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy || _clients.Count == 0">Save</MudButton>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private string _estateClientId = string.Empty;
+    private string _directoryTenantId = string.Empty;
+    private string _clientId = string.Empty;
+    private string _clientSecret = string.Empty;
+    private List<EstateClientDto> _clients = [];
+    private List<ClientGraphConnectionDto> _connections = [];
+
+    protected override async Task OnInitializedAsync() {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync() {
+        _loading = true;
+        try {
+            var clientsResponse = await Http.GetAsync("api/estate/clients");
+            if (clientsResponse.IsSuccessStatusCode) {
+                var list = await clientsResponse.Content.ReadFromJsonAsync<EstateClientListDto>();
+                _clients = list?.Clients.ToList() ?? [];
+            }
+
+            var response = await Http.GetAsync("api/admin/clients/microsoft");
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not load client Microsoft tenants."), Severity.Error);
+                return;
+            }
+
+            var connections = await response.Content.ReadFromJsonAsync<ClientGraphConnectionListDto>();
+            _connections = connections?.Connections.ToList() ?? [];
+        } catch {
+            Snackbar.Add("Could not load client Microsoft tenants.", Severity.Error);
+        } finally {
+            _loading = false;
+        }
+    }
+
+    private async Task SaveAsync() {
+        if (!Guid.TryParse(_estateClientId, out var estateClientId)) {
+            Snackbar.Add("Choose a mapped MSP client.", Severity.Warning);
+            return;
+        }
+
+        _busy = true;
+        try {
+            var response = await Http.PutAsJsonAsync("api/admin/clients/microsoft", new SaveClientGraphConnectionRequest(
+                null, estateClientId, _directoryTenantId, _clientId, _clientSecret));
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not save the client Microsoft tenant."), Severity.Error);
+                return;
+            }
+
+            var saved = await response.Content.ReadFromJsonAsync<ClientGraphConnectionDto>();
+            _clientSecret = string.Empty;
+            Snackbar.Add("Client Microsoft tenant saved.", Severity.Success);
+            await ReloadAsync();
+            if (saved is not null) {
+                await CheckAsync(saved.Id);
+            }
+        } finally {
+            _busy = false;
+        }
+    }
+
+    private async Task CheckAsync(Guid id) {
+        _busy = true;
+        try {
+            var response = await Http.PostAsync($"api/admin/clients/microsoft/{id:D}/check", null);
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Client Microsoft tenant check failed."), Severity.Error);
+                await ReloadAsync();
+                return;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<ClientGraphCheckResponse>();
+            Snackbar.Add(result?.Message ?? "Check finished.", result?.Connected is true ? Severity.Success : Severity.Error);
+            await ReloadAsync();
+        } finally {
+            _busy = false;
+        }
+    }
+
+    private async Task SyncAsync(Guid id) {
+        _busy = true;
+        try {
+            var response = await Http.PostAsync($"api/admin/clients/microsoft/{id:D}/sync", null);
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Client Microsoft tenant sync failed."), Severity.Error);
+                await ReloadAsync();
+                return;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<ClientGraphSyncResponse>();
+            Snackbar.Add(result?.Message ?? "Sync finished.", result?.Succeeded is true ? Severity.Success : Severity.Error);
+            await ReloadAsync();
+        } finally {
+            _busy = false;
+        }
+    }
+
+    private static string CheckLabel(ClientGraphConnectionDto connection) =>
+        connection.LastCheckSucceeded switch {
+            true => "Connected",
+            false => connection.LastCheckMessage ?? "Check failed",
+            _ => "Saved, not checked"
+        };
+
+    private static string SyncLabel(ClientGraphConnectionDto connection) {
+        if (connection.LastSyncSucceeded is true && connection.LastSyncCounts is not null) {
+            return string.Join(", ", connection.LastSyncCounts.Select(c => $"{c.Value} {c.Key}"));
+        }
+
+        if (connection.LastSyncSucceeded is false) {
+            return connection.LastSyncMessage ?? "Sync failed";
+        }
+
+        return "Not synced";
+    }
+}

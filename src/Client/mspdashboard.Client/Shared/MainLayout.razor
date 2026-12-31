@@ -2,18 +2,26 @@
 @inject AuthApiClient AuthApi
 @inject PortalAuthStateProvider AuthState
 @inject NavigationManager Navigation
+@inject ThemeState ThemeState
+@implements IDisposable
 
-<MudThemeProvider />
+<MudThemeProvider Theme="AppTheme.Theme" IsDarkMode="ThemeState.IsDarkMode" ObserveSystemDarkModeChange="false" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
 <MudLayout>
-    <MudAppBar Elevation="1">
-        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" 
+    <MudAppBar Elevation="0">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
                        OnClick="@((e) => DrawerToggle())" />
+        <img src="img/logo.png" alt="" class="brand-mark ml-2" />
         <MudText Typo="Typo.h5" Class="ml-3">MSP Dashboard</MudText>
         <MudSpacer />
+        <ClientSelector />
+        <MudIconButton Icon="@(ThemeState.IsDarkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
+                       Color="Color.Inherit"
+                       OnClick="ToggleThemeAsync"
+                       aria-label="@(ThemeState.IsDarkMode ? "Switch to light theme" : "Switch to dark theme")" />
         <MudButton Href="https://github.com/Sumerian-Software/mspdashboard"
                    Target="_blank"
                    Variant="Variant.Text"
@@ -29,7 +37,7 @@
             </MudMenuItem>
         </MudMenu>
     </MudAppBar>
-    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="2">
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="0">
         <NavMenu />
     </MudDrawer>
     <MudMainContent>
@@ -42,13 +50,30 @@
 @code {
     private bool _drawerOpen = true;
 
+    protected override async Task OnInitializedAsync() {
+        ThemeState.Changed += OnThemeChanged;
+        await ThemeState.EnsureLoadedAsync();
+    }
+
     private void DrawerToggle() {
         _drawerOpen = !_drawerOpen;
+    }
+
+    private async Task ToggleThemeAsync() {
+        await ThemeState.ToggleAsync();
+    }
+
+    private void OnThemeChanged() {
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private async Task LogoutAsync() {
         await AuthApi.LogoutAsync();
         AuthState.NotifyLoggedOut();
         Navigation.NavigateTo("/login");
+    }
+
+    public void Dispose() {
+        ThemeState.Changed -= OnThemeChanged;
     }
 }

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using mspdashboard.Integrations.Contracts;
 using mspdashboard.Integrations.Data;
 using mspdashboard.Integrations.HaloPsa;
 using mspdashboard.Integrations.Http;
@@ -35,6 +36,12 @@ public static class IntegrationsServiceCollectionExtensions {
         services.AddScoped<ItGlueAdminService>();
         services.AddScoped<QuickBooksAdminService>();
         services.AddScoped<IntegrationsCatalogService>();
+        services.AddScoped<IEstateQuery, EstateQueryService>();
+        services.AddScoped<IClientMapping, ClientMappingService>();
+        services.AddScoped<IClientGraphConnections, ClientGraphConnectionService>();
+        services.AddScoped<IThreatQuery, ThreatQueryService>();
+        services.AddSingleton<CisaKevCatalog>();
+        services.AddSingleton<NvdSeverityCatalog>();
         services.AddHttpClient(HaloPsaClient.HttpClientName, client => {
             client.Timeout = TimeSpan.FromSeconds(20);
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
@@ -53,6 +60,15 @@ public static class IntegrationsServiceCollectionExtensions {
                 client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
             });
         }
+
+        services.AddHttpClient(CisaKevCatalog.HttpClientName, client => {
+            client.Timeout = TimeSpan.FromSeconds(45);
+            client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        });
+        services.AddHttpClient(NvdSeverityCatalog.HttpClientName, client => {
+            client.Timeout = TimeSpan.FromSeconds(30);
+            client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        });
 
         services.AddScoped<HaloPsaClient>();
         services.AddScoped<VendorHttp>();

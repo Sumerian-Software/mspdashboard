@@ -1,0 +1,134 @@
+@page "/tools"
+@attribute [Authorize]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject EstateClientFilter Filter
+@implements IDisposable
+
+<PageTitle>Tools - MSP Dashboard</PageTitle>
+<MudText Typo="Typo.h3" GutterBottom="true">Tools</MudText>
+<MudText Class="mb-4">The MSP tool catalog for this tenant, including RMM, vulnerability, backup, and the other categories already started. Connection setup stays on Integrations. HaloPSA can be checked, and it does not store a snapshot yet. Planned connectors stay in the catalog until they can sync.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else if (_error is not null) {
+    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+} else {
+    @if (_tools.Count == 0) {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            No stored records for this client belong to a connected tool yet.
+        </MudAlert>
+    } else if (_tools.All(t => !t.Configured)) {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            No tools are connected yet. Save credentials on Integrations, then return here to see connection and sync state.
+        </MudAlert>
+    } else if (_tools.All(t => t.Connected is not true)) {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            Credentials are saved for at least one tool, and none have a successful connection check yet.
+        </MudAlert>
+    }
+
+    <MudTable Items="_tools" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>Tool</MudTh>
+            <MudTh>Category</MudTh>
+            <MudTh>Connection</MudTh>
+            <MudTh>Last sync</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate Context="tool">
+            <MudTd>@tool.DisplayName</MudTd>
+            <MudTd>@tool.Category</MudTd>
+            <MudTd>@ConnectionLabel(tool)</MudTd>
+            <MudTd>@SyncLabel(tool)</MudTd>
+            <MudTd>
+                @if (tool.ConnectorAvailable) {
+                    <AuthorizeView Roles="TenantAdmin,PlatformAdmin" Context="auth">
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@Href(tool.Provider)">Open</MudButton>
+                    </AuthorizeView>
+                }
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool _loading = true;
+    private string? _error;
+    private List<EstateToolDto> _tools = [];
+
+    protected override async Task OnInitializedAsync() {
+        Filter.Changed += OnFilterChanged;
+        await Filter.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async void OnFilterChanged() {
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync() {
+        _loading = true;
+        _error = null;
+        try {
+            var response = await Http.GetAsync($"api/estate/tools{Filter.QuerySuffix()}");
+            if (!response.IsSuccessStatusCode) {
+                _error = await ProblemDetailsReader.ReadMessageAsync(response, "Could not load tools.");
+                return;
+            }
+
+            var list = await response.Content.ReadFromJsonAsync<EstateToolListDto>();
+            _tools = list?.Tools.ToList() ?? [];
+        } catch {
+            _error = "Could not load tools.";
+        } finally {
+            _loading = false;
+        }
+    }
+
+    public void Dispose() {
+        Filter.Changed -= OnFilterChanged;
+    }
+
+    private static string Href(string provider) =>
+        provider.StartsWith("cg-", StringComparison.OrdinalIgnoreCase)
+            ? "/admin/clients/microsoft"
+            : provider == "halopsa" ? "/admin/integrations/halopsa" : $"/admin/integrations/{provider}";
+
+    private static string ConnectionLabel(EstateToolDto item) {
+        if (!item.ConnectorAvailable) {
+            return "Not available yet";
+        }
+
+        if (!item.Configured) {
+            return "Not configured";
+        }
+
+        return item.Connected switch {
+            true => "Connected",
+            false => "Check failed",
+            _ => "Saved, not checked"
+        };
+    }
+
+    private static string SyncLabel(EstateToolDto item) {
+        if (!item.ConnectorAvailable) {
+            return "—";
+        }
+
+        if (!item.StoresSnapshots) {
+            return "No snapshot sync";
+        }
+
+        if (item.LastSyncSucceeded is true && item.LastSyncCounts is not null) {
+            return string.Join(", ", item.LastSyncCounts.Select(c => $"{c.Value} {c.Key}"));
+        }
+
+        if (item.LastSyncSucceeded is false) {
+            return item.LastSyncMessage ?? "Sync failed";
+        }
+
+        return "Not synced";
+    }
+}

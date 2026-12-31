@@ -4,11 +4,18 @@
 @inject NavigationManager Navigation
 
 <MudNavMenu>
-    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Dashboard</MudNavLink>
+    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Overview</MudNavLink>
+    <MudNavLink Href="/tools" Icon="@Icons.Material.Filled.Build">Tools</MudNavLink>
+    <MudNavLink Href="/inventory" Icon="@Icons.Material.Filled.Devices">Inventory</MudNavLink>
+    <MudNavLink Href="/people" Icon="@Icons.Material.Filled.People">People</MudNavLink>
+    <MudNavLink Href="/gaps" Icon="@Icons.Material.Filled.ReportProblem">Gaps</MudNavLink>
+    <MudNavLink Href="/threats" Icon="@Icons.Material.Filled.Warning">Threats</MudNavLink>
     <AuthorizeView Roles="TenantAdmin,PlatformAdmin">
-        <MudNavLink Href="/admin/sso" Icon="@Icons.Material.Filled.Security">SSO providers</MudNavLink>
+        <MudDivider Class="my-2" />
+        <MudNavLink Href="/admin/clients" Icon="@Icons.Material.Filled.AccountTree">Client mapping</MudNavLink>
+        <MudNavLink Href="/admin/clients/microsoft" Icon="@Icons.Material.Filled.Cloud">Client Microsoft tenants</MudNavLink>
         <MudNavLink Href="/admin/integrations" Icon="@Icons.Material.Filled.Hub">Integrations</MudNavLink>
-        <MudNavLink Href="/admin/integrations/halopsa" Icon="@Icons.Material.Filled.Hub">HaloPSA</MudNavLink>
+        <MudNavLink Href="/admin/sso" Icon="@Icons.Material.Filled.Security">SSO providers</MudNavLink>
     </AuthorizeView>
     <AuthorizeView>
         <Authorized>

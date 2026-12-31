@@ -74,6 +74,63 @@ public sealed class MicrosoftGraphClient {
         return VendorSyncResult.Success("Microsoft Graph", counts, records);
     }
 
+    /// <summary>
+    /// Reads Entra users and devices, then Intune managed devices when the tenant exposes them.
+    /// Intune denial does not fail the Entra read.
+    /// </summary>
+    public async Task<(VendorSyncResult Sync, bool? IntuneAvailable, string? IntuneMessage)> SyncClientTenantAsync(
+        string directoryTenantId,
+        string clientId,
+        string clientSecret,
+        CancellationToken cancellationToken) {
+        var token = await RequestTokenAsync(directoryTenantId, clientId, clientSecret, cancellationToken);
+        if (token.Failure is not null) {
+            return (VendorSyncResult.Failure(token.Failure.FailureCode!, token.Failure.Message), null, null);
+        }
+
+        var records = new List<SyncedDraft>();
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pull in new (string Resource, string Url)[] {
+                     ("users", $"{GraphBase}/users?$top={SyncSupport.PageSize}&$select=id,displayName,userPrincipalName,accountEnabled,assignedLicenses"),
+                     ("devices", $"{GraphBase}/devices?$top={SyncSupport.PageSize}&$select=id,displayName,operatingSystem,accountEnabled")
+                 }) {
+            var pulled = await PullGraphAsync(token.AccessToken!, pull.Resource, pull.Url, cancellationToken);
+            if (pulled.Failure is not null) {
+                return (VendorSyncResult.Failure(pulled.Failure.FailureCode!, pulled.Failure.Message), null, null);
+            }
+
+            counts[pull.Resource] = pulled.Records.Count;
+            records.AddRange(pulled.Records);
+        }
+
+        var intune = await PullGraphAsync(
+            token.AccessToken!,
+            "intuneDevices",
+            $"{GraphBase}/deviceManagement/managedDevices?$top={SyncSupport.PageSize}&$select=id,deviceName,operatingSystem,complianceState,userPrincipalName,serialNumber,wiFiMacAddress,ethernetMacAddress",
+            cancellationToken);
+        bool? intuneAvailable;
+        string? intuneMessage;
+        if (intune.Failure is not null) {
+            intuneAvailable = false;
+            intuneMessage = intune.Failure.FailureCode is "read_forbidden" or "read_failed"
+                ? "This tenant did not expose Intune managed devices. Entra users and devices were still read."
+                : intune.Failure.Message;
+            counts["intuneDevices"] = 0;
+        } else {
+            intuneAvailable = true;
+            intuneMessage = $"Intune managed device read succeeded ({intune.Records.Count} stored).";
+            counts["intuneDevices"] = intune.Records.Count;
+            records.AddRange(intune.Records);
+        }
+
+        var sync = VendorSyncResult.Success("Client Microsoft tenant", counts, records);
+        if (intuneAvailable is false && !string.IsNullOrWhiteSpace(intuneMessage)) {
+            sync = sync with { Message = $"{sync.Message} {intuneMessage}" };
+        }
+
+        return (sync, intuneAvailable, intuneMessage);
+    }
+
     private async Task<(string? AccessToken, VendorCallResult? Failure)> RequestTokenAsync(
         string directoryTenantId,
         string clientId,

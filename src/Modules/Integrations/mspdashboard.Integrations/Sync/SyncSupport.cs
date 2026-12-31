@@ -104,7 +104,7 @@ public static class SyncSupport {
     private static string? FirstDisplay(JsonElement item) {
         foreach (var name in new[] {
                      "displayName", "DisplayName", "name", "Name", "companyName", "CompanyName",
-                     "systemName", "hostname", "userPrincipalName", "FullyQualifiedName",
+                     "deviceName", "DeviceName", "systemName", "hostname", "hostName", "userPrincipalName", "FullyQualifiedName",
                      "invoiceNumber", "DocNumber", "summary", "Summary", "title", "Title",
                      "firstName", "FirstName"
                  }) {

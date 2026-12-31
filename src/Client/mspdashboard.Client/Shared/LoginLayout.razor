@@ -1,6 +1,8 @@
 @inherits LayoutComponentBase
+@inject ThemeState ThemeState
+@implements IDisposable
 
-<MudThemeProvider />
+<MudThemeProvider Theme="AppTheme.Theme" IsDarkMode="ThemeState.IsDarkMode" ObserveSystemDarkModeChange="false" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
@@ -8,7 +10,10 @@
 <MudLayout>
     <MudMainContent Class="d-flex align-center" Style="min-height:100vh;">
         <MudContainer MaxWidth="MaxWidth.ExtraSmall">
-            <MudPaper Elevation="2" Class="pa-6">
+            <MudPaper Elevation="0" Outlined="true" Class="pa-6">
+                <MudStack AlignItems="AlignItems.Center" Class="mb-4">
+                    <img src="img/logo.png" alt="MSP Dashboard" class="brand-mark" style="width:48px;height:48px;" />
+                </MudStack>
                 @Body
             </MudPaper>
             <MudStack AlignItems="AlignItems.Center" Class="mt-4">
@@ -21,3 +26,18 @@
         </MudContainer>
     </MudMainContent>
 </MudLayout>
+
+@code {
+    protected override async Task OnInitializedAsync() {
+        ThemeState.Changed += OnThemeChanged;
+        await ThemeState.EnsureLoadedAsync();
+    }
+
+    private void OnThemeChanged() {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() {
+        ThemeState.Changed -= OnThemeChanged;
+    }
+}

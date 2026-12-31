@@ -1,0 +1,119 @@
+@page "/gaps"
+@attribute [Authorize]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject EstateClientFilter Filter
+@implements IDisposable
+
+<PageTitle>Gaps - MSP Dashboard</PageTitle>
+<MudText Typo="Typo.h3" GutterBottom="true">Device gaps</MudText>
+<MudText Class="mb-4">MSPDashboard matches stored devices across tools, then calls out when a device is in one tool and missing in another, or present but unhealthy where a tool reports health. Nothing on this page is invented when a vendor has not synced.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else if (_error is not null) {
+    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+} else if (_gaps is null || !_gaps.HasSyncedDevices) {
+    <MudAlert Severity="Severity.Info" Class="mb-4">
+        @if (Filter.ClientId is null) {
+            <span>No devices have been synced yet. Connect NinjaOne, Huntress, Microsoft Graph, IT Glue, or a client Microsoft tenant, then run Sync now. Stored devices will be matched here.</span>
+        } else {
+            <span>No stored devices are mapped to this client.</span>
+        }
+    </MudAlert>
+} else {
+    <MudGrid Class="mb-4">
+        <MudItem xs="12" sm="4">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.subtitle2">Matched devices</MudText>
+                <MudText Typo="Typo.h4">@_gaps.MatchedDeviceCount</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.subtitle2">Missing in a tool</MudText>
+                <MudText Typo="Typo.h4">@_gaps.MissingGapCount</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudPaper Class="pa-4" Outlined="true">
+                <MudText Typo="Typo.subtitle2">Unhealthy</MudText>
+                <MudText Typo="Typo.h4">@_gaps.UnhealthyGapCount</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    @if (_gaps.DeviceTools.Count == 1) {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            Devices are stored from @_gaps.DeviceTools[0].DisplayName. Missing-from-another-tool gaps appear after a second tool stores devices that can be matched.
+        </MudAlert>
+    } else if (_gaps.DeviceTools.Count == 0) {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            Stored device snapshots could not be matched to a tool yet.
+        </MudAlert>
+    }
+
+    @if (_gaps.Gaps.Count == 0) {
+        <MudAlert Severity="Severity.Success" Class="mb-4">
+            No missing or unhealthy gaps were found in the stored device snapshots.
+        </MudAlert>
+    } else {
+        <MudTable Items="_gaps.Gaps" Hover="true" Dense="true">
+            <HeaderContent>
+                <MudTh>Device</MudTh>
+                <MudTh>Match</MudTh>
+                <MudTh>Gap</MudTh>
+                <MudTh>Tool</MudTh>
+                <MudTh>Present in</MudTh>
+                <MudTh>Detail</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="gap">
+                <MudTd>@gap.DisplayName</MudTd>
+                <MudTd>@gap.MatchLabel</MudTd>
+                <MudTd>@(gap.Kind == "missing" ? "Missing" : "Unhealthy")</MudTd>
+                <MudTd>@gap.ToolDisplayName</MudTd>
+                <MudTd>@gap.PresentIn</MudTd>
+                <MudTd>@gap.Detail</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+}
+
+@code {
+    private bool _loading = true;
+    private string? _error;
+    private EstateGapListDto? _gaps;
+
+    protected override async Task OnInitializedAsync() {
+        Filter.Changed += OnFilterChanged;
+        await Filter.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async void OnFilterChanged() {
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync() {
+        _loading = true;
+        _error = null;
+        try {
+            var response = await Http.GetAsync($"api/estate/gaps{Filter.QuerySuffix()}");
+            if (!response.IsSuccessStatusCode) {
+                _error = await ProblemDetailsReader.ReadMessageAsync(response, "Could not load device gaps.");
+                return;
+            }
+
+            _gaps = await response.Content.ReadFromJsonAsync<EstateGapListDto>();
+        } catch {
+            _error = "Could not load device gaps.";
+        } finally {
+            _loading = false;
+        }
+    }
+
+    public void Dispose() {
+        Filter.Changed -= OnFilterChanged;
+    }
+}
