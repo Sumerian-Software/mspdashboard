@@ -1,0 +1,58 @@
+@page "/people"
+@attribute [Authorize]
+@using System.Net.Http.Json
+@inject HttpClient Http
+
+<PageTitle>People - MSP Dashboard</PageTitle>
+<MudText Typo="Typo.h3" GutterBottom="true">People</MudText>
+<MudText Class="mb-4">Users and contacts already stored from a successful sync. Portal sign-in accounts are separate from these client records.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else if (_error is not null) {
+    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+} else if (_records.Count == 0) {
+    <MudAlert Severity="Severity.Info" Class="mb-4">
+        No people have been synced yet. Connect Microsoft Graph, ConnectWise PSA, Autotask PSA, or IT Glue, then run Sync now. Stored users and contacts will appear here.
+    </MudAlert>
+} else {
+    <MudTable Items="_records" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>Name</MudTh>
+            <MudTh>Type</MudTh>
+            <MudTh>Tool</MudTh>
+            <MudTh>Id</MudTh>
+            <MudTh>Synced</MudTh>
+        </HeaderContent>
+        <RowTemplate Context="record">
+            <MudTd>@record.DisplayName</MudTd>
+            <MudTd>@record.ResourceType</MudTd>
+            <MudTd>@record.ProviderDisplayName</MudTd>
+            <MudTd>@record.ExternalId</MudTd>
+            <MudTd>@record.SyncedAt.ToLocalTime().ToString("g")</MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool _loading = true;
+    private string? _error;
+    private List<EstateRecordDto> _records = [];
+
+    protected override async Task OnInitializedAsync() {
+        try {
+            var response = await Http.GetAsync("api/estate/people");
+            if (!response.IsSuccessStatusCode) {
+                _error = await ProblemDetailsReader.ReadMessageAsync(response, "Could not load people.");
+                return;
+            }
+
+            var list = await response.Content.ReadFromJsonAsync<EstateRecordListDto>();
+            _records = list?.Records.ToList() ?? [];
+        } catch {
+            _error = "Could not load people.";
+        } finally {
+            _loading = false;
+        }
+    }
+}

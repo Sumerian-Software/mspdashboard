@@ -1,45 +1,81 @@
 @page "/"
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Net.Http.Json
-@inject NavigationManager Navigation
-@inject AuthenticationStateProvider AuthStateProvider
 @inject HttpClient Http
 
 <AuthorizeView>
     <Authorized>
-        <PageTitle>Dashboard - MSP Dashboard</PageTitle>
-        <MudText Typo="Typo.h3" GutterBottom="true">Dashboard</MudText>
-        <MudText Class="mb-4">Signed in as @context.User.Identity?.Name</MudText>
-        @if (_statusLoading) {
+        <PageTitle>Overview - MSP Dashboard</PageTitle>
+        <MudText Typo="Typo.h3" GutterBottom="true">Overview</MudText>
+        <MudText Class="mb-4">Signed in as @context.User.Identity?.Name. This page shows the current estate from connected tools and stored sync snapshots.</MudText>
+
+        @if (_loading) {
             <MudProgressLinear Indeterminate="true" />
-        } else if (_items.Count == 0) {
-            <MudText>No integrations are connected yet.</MudText>
-        } else {
-            @foreach (var item in _items) {
-                @if (item.Connected is true) {
-                    <MudAlert Severity="Severity.Success" Class="mb-2">
-                        @item.DisplayName is connected.
-                        @if (!string.IsNullOrWhiteSpace(item.LiveFact)) {
-                            <span> @item.LiveFact</span>
-                        }
-                    </MudAlert>
-                } else if (item.Connected is false) {
-                    <MudAlert Severity="Severity.Error" Class="mb-2">
-                        @item.DisplayName connection failed.
-                        @if (!string.IsNullOrWhiteSpace(item.Message)) {
-                            <span> @item.Message</span>
-                        }
-                    </MudAlert>
-                } else if (item.Configured) {
-                    <MudAlert Severity="Severity.Info" Class="mb-2">
-                        @(item.Message ?? $"{item.DisplayName} credentials are saved.")
-                    </MudAlert>
-                }
+        } else if (_error is not null) {
+            <MudAlert Severity="Severity.Error">@_error</MudAlert>
+        } else if (_overview is not null) {
+            <MudGrid Class="mb-4">
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4" Outlined="true">
+                        <MudText Typo="Typo.subtitle2">Connected tools</MudText>
+                        <MudText Typo="Typo.h4">@_overview.ConnectedToolCount</MudText>
+                        <MudText Typo="Typo.caption">@_overview.ConfiguredToolCount of @_overview.CatalogToolCount configured</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4" Outlined="true">
+                        <MudText Typo="Typo.subtitle2">Inventory</MudText>
+                        <MudText Typo="Typo.h4">@_overview.InventoryCount</MudText>
+                        <MudText Typo="Typo.caption">Devices, agents, and configurations</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4" Outlined="true">
+                        <MudText Typo="Typo.subtitle2">People</MudText>
+                        <MudText Typo="Typo.h4">@_overview.PeopleCount</MudText>
+                        <MudText Typo="Typo.caption">Users and contacts from synced tools</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4" Outlined="true">
+                        <MudText Typo="Typo.subtitle2">Other snapshots</MudText>
+                        <MudText Typo="Typo.h4">@_overview.OtherRecordCount</MudText>
+                        <MudText Typo="Typo.caption">Tickets, alerts, billing, and similar records</MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
+            @if (_overview.ConnectedToolCount == 0) {
+                <MudAlert Severity="Severity.Info" Class="mb-4">
+                    No tools are connected yet. Open Integrations to save credentials and check a connection.
+                </MudAlert>
             }
 
-            @if (_items.All(i => !i.Configured)) {
-                <MudText>No integrations are connected yet.</MudText>
+            @if (!_overview.HasSyncedRecords) {
+                <MudAlert Severity="Severity.Info" Class="mb-4">
+                    No sync snapshots are stored yet. Inventory and people stay empty until a successful first-wave sync writes records.
+                </MudAlert>
             }
+
+            <MudText Typo="Typo.h6" Class="mb-2">Tools</MudText>
+            <MudTable Items="_overview.Tools" Hover="true" Dense="true" Class="mb-4">
+                <HeaderContent>
+                    <MudTh>Tool</MudTh>
+                    <MudTh>Category</MudTh>
+                    <MudTh>Connection</MudTh>
+                    <MudTh>Last sync</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="tool">
+                    <MudTd>@tool.DisplayName</MudTd>
+                    <MudTd>@tool.Category</MudTd>
+                    <MudTd>@ConnectionLabel(tool)</MudTd>
+                    <MudTd>@SyncLabel(tool)</MudTd>
+                </RowTemplate>
+            </MudTable>
+
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                Reporting and automation will use this same estate data later. Connection setup stays on Integrations.
+            </MudText>
         }
     </Authorized>
     <NotAuthorized>
@@ -48,32 +84,51 @@
 </AuthorizeView>
 
 @code {
-    private bool _statusLoading = true;
-    private List<VendorStatusDto> _items = [];
+    private bool _loading = true;
+    private string? _error;
+    private EstateOverviewDto? _overview;
 
     protected override async Task OnInitializedAsync() {
         try {
-            var response = await Http.GetAsync("api/integrations/status");
-            if (response.IsSuccessStatusCode) {
-                var catalog = await response.Content.ReadFromJsonAsync<CatalogDto>();
-                _items = catalog?.Integrations ?? [];
+            var response = await Http.GetAsync("api/estate/overview");
+            if (!response.IsSuccessStatusCode) {
+                _error = await ProblemDetailsReader.ReadMessageAsync(response, "Could not load the estate overview.");
+                return;
             }
+
+            _overview = await response.Content.ReadFromJsonAsync<EstateOverviewDto>();
         } catch {
-            _items = [];
+            _error = "Could not load the estate overview.";
         } finally {
-            _statusLoading = false;
+            _loading = false;
         }
     }
 
-    private sealed class CatalogDto {
-        public List<VendorStatusDto> Integrations { get; set; } = [];
+    private static string ConnectionLabel(EstateToolDto item) {
+        if (!item.Configured) {
+            return "Not configured";
+        }
+
+        return item.Connected switch {
+            true => "Connected",
+            false => "Check failed",
+            _ => "Saved, not checked"
+        };
     }
 
-    private sealed class VendorStatusDto {
-        public string DisplayName { get; set; } = string.Empty;
-        public bool Configured { get; set; }
-        public bool? Connected { get; set; }
-        public string? Message { get; set; }
-        public string? LiveFact { get; set; }
+    private static string SyncLabel(EstateToolDto item) {
+        if (!item.StoresSnapshots) {
+            return "No snapshot sync";
+        }
+
+        if (item.LastSyncSucceeded is true && item.LastSyncCounts is not null) {
+            return string.Join(", ", item.LastSyncCounts.Select(c => $"{c.Value} {c.Key}"));
+        }
+
+        if (item.LastSyncSucceeded is false) {
+            return item.LastSyncMessage ?? "Sync failed";
+        }
+
+        return "Not synced";
     }
 }
