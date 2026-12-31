@@ -6,4 +6,5 @@ resources:
   - secret.yaml
   - postgres.yaml
   - redis.yaml
+  - dataprotection.yaml
   - app.yaml

@@ -6,5 +6,6 @@ public record HealthResponse(
     bool TenantResolved,
     Guid? TenantId,
     string? Subdomain,
-    string Cache
+    string Cache,
+    string Database
 );

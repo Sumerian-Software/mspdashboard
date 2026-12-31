@@ -23,7 +23,7 @@ src/
   Modules/
     Core/     Tenant directory, cache, and tenant APIs
     Identity/ Login, first-run setup, SSO admin, and API keys
-    Integrations/ HaloPSA plus first-wave vendor connections, checks, read-only sync, estate reads, MSP client mapping, client-tenant Graph, device gaps, and public threat matching
+    Integrations/ HaloPSA and first-wave vendor connections, checks, read-only sync, estate reads, MSP client mapping, client-tenant Graph, device gaps, and public threat matching
   Shared/     Shared types used by the client and server
 ```
 
@@ -119,7 +119,18 @@ docker build -t mspdashboard:local src
 kubectl apply -k deploy/kubernetes
 ```
 
+## Hosted app
+
+The shared hosted app is meant to run at [https://portal.mspdashboard.io](https://portal.mspdashboard.io). This repository contains the app and a deploy path a host can run. It does not create DNS, stand up a virtual machine, or include billing.
+
+See [docs/hosted.md](docs/hosted.md) for production settings, health checks, migrations, and the compose commands a host such as Linode can run. Terminate TLS in front of the app and set `ForwardedHeaders__Enabled=true` so the host sees the public HTTPS request.
+
+A self-hosted install stays on the single-process, Docker, and Kubernetes paths above. Those paths do not require hosted billing or a separate management site.
+
+`GET /api/health` is liveness. `GET /api/health/ready` is readiness and checks PostgreSQL. On startup the host applies EF Core migrations for the Core and Integrations stores. Identity tables are created by the Core migrations.
+
 ## JWT secret
+
 
 Outside Development, `JwtSettings:Secret` is required or the app will not start. It must be at least 32 characters. Set it with the `JwtSettings__Secret` environment variable, or with `dotnet user-secrets` for a local Production-like run:
 

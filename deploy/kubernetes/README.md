@@ -16,6 +16,8 @@ Then apply:
 kubectl apply -k deploy/kubernetes
 ```
 
+Liveness uses `GET /api/health`. Readiness uses `GET /api/health/ready`, which checks PostgreSQL. Data Protection keys persist on the `dataprotection-keys` volume so stored vendor secrets survive a pod restart.
+
 The app Service is ClusterIP. Reach it with a port-forward or your own Ingress:
 
 ```bash

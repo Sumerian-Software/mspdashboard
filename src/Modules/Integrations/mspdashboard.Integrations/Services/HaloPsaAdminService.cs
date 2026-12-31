@@ -3,9 +3,11 @@ using mspdashboard.Core.Contracts;
 using mspdashboard.Integrations.Contracts;
 using mspdashboard.Integrations.Data;
 using mspdashboard.Integrations.Entities;
+using mspdashboard.Integrations.Features.FirstWave;
 using mspdashboard.Integrations.Features.HaloPsa;
 using mspdashboard.Integrations.HaloPsa;
 using mspdashboard.Integrations.Security;
+using mspdashboard.Integrations.Sync;
 using Wolverine;
 
 namespace mspdashboard.Integrations.Services;
@@ -49,6 +51,10 @@ public sealed class HaloPsaAdminService : IHaloPsaAdminService {
                 null,
                 "No integrations are connected yet.",
                 null,
+                null,
+                null,
+                null,
+                null,
                 null);
         }
 
@@ -59,7 +65,11 @@ public sealed class HaloPsaAdminService : IHaloPsaAdminService {
                 null,
                 "HaloPSA credentials are saved. The connection has not been checked yet.",
                 null,
-                null);
+                null,
+                entity.LastSyncSucceeded,
+                entity.LastSyncMessage,
+                SyncSupport.ParseCounts(entity.LastSyncCountsJson),
+                entity.LastSyncedAt);
         }
 
         return new HaloPsaConnectionStatusDto(
@@ -68,7 +78,11 @@ public sealed class HaloPsaAdminService : IHaloPsaAdminService {
             entity.LastCheckFailureCode,
             entity.LastCheckMessage,
             entity.LastCheckLiveFact,
-            entity.LastCheckedAt);
+            entity.LastCheckedAt,
+            entity.LastSyncSucceeded,
+            entity.LastSyncMessage,
+            SyncSupport.ParseCounts(entity.LastSyncCountsJson),
+            entity.LastSyncedAt);
     }
 
     public async Task<(HaloPsaConnectionDto? Connection, string? Error)> SaveAsync(
@@ -108,6 +122,11 @@ public sealed class HaloPsaAdminService : IHaloPsaAdminService {
             entity.LastCheckMessage = null;
             entity.LastCheckLiveFact = null;
             entity.LastCheckedAt = null;
+            entity.LastSyncSucceeded = null;
+            entity.LastSyncFailureCode = null;
+            entity.LastSyncMessage = null;
+            entity.LastSyncCountsJson = null;
+            entity.LastSyncedAt = null;
             entity.UpdatedAt = DateTime.UtcNow;
         }
 
@@ -158,6 +177,77 @@ public sealed class HaloPsaAdminService : IHaloPsaAdminService {
             checkedAt), null);
     }
 
+    public async Task<(HaloPsaSyncResponse? Result, string? Error)> SyncAsync(
+        CancellationToken cancellationToken) {
+        var entity = await FindCurrentAsync(asNoTracking: false, cancellationToken);
+        if (entity is null) {
+            return (null, "Save HaloPSA credentials before syncing.");
+        }
+
+        string clientSecret;
+        try {
+            clientSecret = _secretProtector.Unprotect(entity.ClientSecretProtected);
+        } catch (Exception) {
+            return (null, "The stored HaloPSA client secret could not be unprotected.");
+        }
+
+        var sync = await _haloClient.SyncAsync(
+            entity.InstanceUrl,
+            entity.ClientId,
+            clientSecret,
+            cancellationToken);
+
+        var syncedAt = DateTime.UtcNow;
+        if (sync.Succeeded) {
+            var existing = await _db.SyncedRecords
+                .Where(r => r.TenantId == entity.TenantId && r.Provider == "halopsa")
+                .ToListAsync(cancellationToken);
+            _db.SyncedRecords.RemoveRange(existing);
+
+            foreach (var record in sync.Records) {
+                _db.SyncedRecords.Add(new SyncedRecord {
+                    Id = Guid.NewGuid(),
+                    TenantId = entity.TenantId,
+                    Provider = "halopsa",
+                    ResourceType = record.ResourceType,
+                    ExternalId = Truncate(record.ExternalId, 200),
+                    DisplayName = Truncate(record.DisplayName, 300),
+                    PayloadJson = record.PayloadJson,
+                    SyncedAt = syncedAt,
+                    CreatedAt = syncedAt
+                });
+            }
+        }
+
+        entity.LastSyncSucceeded = sync.Succeeded;
+        entity.LastSyncFailureCode = sync.FailureCode;
+        entity.LastSyncMessage = sync.Message;
+        entity.LastSyncCountsJson = sync.Succeeded ? SyncSupport.CountsJson(sync.Counts) : entity.LastSyncCountsJson;
+        entity.LastSyncedAt = syncedAt;
+        entity.UpdatedAt = syncedAt;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        await _bus.PublishAsync(new IntegrationSyncCompletedEvent(
+            entity.TenantId,
+            "halopsa",
+            sync.Succeeded,
+            sync.FailureCode,
+            sync.Counts.Select(c => new IntegrationSyncCount(c.Key, c.Value)).ToList()));
+
+        return (new HaloPsaSyncResponse(sync.Succeeded, sync.FailureCode, sync.Message, sync.Counts, syncedAt), null);
+    }
+
+    public async Task<IReadOnlyList<SyncedRecordDto>> ListRecordsAsync(CancellationToken cancellationToken) {
+        var tenantId = _tenantContext.TenantId!.Value;
+        return await _db.SyncedRecords
+            .AsNoTracking()
+            .Where(r => r.TenantId == tenantId && r.Provider == "halopsa")
+            .OrderBy(r => r.ResourceType)
+            .ThenBy(r => r.DisplayName)
+            .Select(r => new SyncedRecordDto(r.ResourceType, r.ExternalId, r.DisplayName, r.SyncedAt))
+            .ToListAsync(cancellationToken);
+    }
+
     private Task<HaloPsaConnection?> FindCurrentAsync(bool asNoTracking, CancellationToken cancellationToken) {
         var tenantId = _tenantContext.TenantId!.Value;
         var query = _db.HaloPsaConnections.Where(c => c.TenantId == tenantId);
@@ -185,6 +275,20 @@ public sealed class HaloPsaAdminService : IHaloPsaAdminService {
             entity.LastCheckFailureCode,
             entity.LastCheckMessage,
             entity.LastCheckLiveFact,
-            entity.LastCheckedAt);
+            entity.LastCheckedAt,
+            entity.LastSyncSucceeded,
+            entity.LastSyncFailureCode,
+            entity.LastSyncMessage,
+            SyncSupport.ParseCounts(entity.LastSyncCountsJson),
+            entity.LastSyncedAt);
+    }
+
+    private static string Truncate(string value, int max) {
+        if (string.IsNullOrWhiteSpace(value)) {
+            return "unknown";
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length <= max ? trimmed : trimmed[..max];
     }
 }
