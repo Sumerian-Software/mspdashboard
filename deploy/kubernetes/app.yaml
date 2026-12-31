@@ -43,6 +43,24 @@ spec:
                   key: jwt-secret
             - name: DataProtection__KeysPath
               value: /var/mspdashboard/keys
+            - name: Postmark__ServerToken
+              valueFrom:
+                secretKeyRef:
+                  name: mspdashboard
+                  key: postmark-server-token
+                  optional: true
+            - name: Postmark__FromEmail
+              valueFrom:
+                secretKeyRef:
+                  name: mspdashboard
+                  key: postmark-from-email
+                  optional: true
+            - name: App__PublicBaseUrl
+              valueFrom:
+                secretKeyRef:
+                  name: mspdashboard
+                  key: public-base-url
+                  optional: true
           volumeMounts:
             - name: dataprotection
               mountPath: /var/mspdashboard/keys

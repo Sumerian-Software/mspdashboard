@@ -6,6 +6,7 @@ using mspdashboard.Core.Data;
 using mspdashboard.Core.Features.Tenants;
 using mspdashboard.Core.Infrastructure;
 using mspdashboard.Host.Authentication;
+using mspdashboard.Host.Email;
 using mspdashboard.Host.Infrastructure;
 using mspdashboard.Host.Middleware;
 using mspdashboard.Host.Services;
@@ -30,6 +31,7 @@ builder.AddDashboardForwardedHeaders();
 builder.Services.AddEndpointsApiExplorer();
 builder.AddDashboardSwagger();
 builder.Services.AddDashboardIdentity(builder.Configuration, builder.Environment);
+builder.AddDashboardEmail();
 builder.AddDashboardAuthentication();
 builder.Services.AddScoped<IExternalLoginService, ExternalLoginService>();
 builder.Services.AddWolverineHttp();
@@ -81,6 +83,7 @@ builder.Host.UseWolverine(opts => {
 });
 
 var app = builder.Build();
+app.LogDashboardEmailMode();
 
 if (app.Environment.IsDevelopment()) {
     app.UseSwagger();

@@ -31,6 +31,8 @@ public static class IdentityServiceCollectionExtensions {
         services.AddScoped<IPermissionChecker, PermissionChecker>();
         services.AddScoped<IRbacBootstrap, RbacBootstrap>();
         services.AddScoped<IRbacAdminService, RbacAdminService>();
+        services.AddScoped<IAuthEmailService, AuthEmailService>();
+        services.AddScoped<IPasswordResetService, PasswordResetService>();
         services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
         services.AddScoped<IAuthorizationHandler, AnyPermissionAuthorizationHandler>();
         services.AddOptions<SetupOptions>().BindConfiguration(SetupOptions.SectionName);

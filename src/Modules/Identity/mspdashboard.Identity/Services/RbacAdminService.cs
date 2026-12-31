@@ -14,16 +14,19 @@ public sealed class RbacAdminService : IRbacAdminService {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ITenantContext _tenantContext;
     private readonly ITenantContextAccessor _tenantAccessor;
+    private readonly IAuthEmailService _authEmail;
 
     public RbacAdminService(
         IdentityDbContext db,
         UserManager<ApplicationUser> userManager,
         ITenantContext tenantContext,
-        ITenantContextAccessor tenantAccessor) {
+        ITenantContextAccessor tenantAccessor,
+        IAuthEmailService authEmail) {
         _db = db;
         _userManager = userManager;
         _tenantContext = tenantContext;
         _tenantAccessor = tenantAccessor;
+        _authEmail = authEmail;
     }
 
     public bool HasTenantContext => _tenantAccessor.EnsureResolved() && _tenantContext.TenantId.HasValue;
@@ -212,6 +215,7 @@ public sealed class RbacAdminService : IRbacAdminService {
         await WriteAuditAsync(actor, tenantId, "user.create", "user", user.Id,
             $"Created user {email}.", cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
+        await _authEmail.SendInviteAsync(user, cancellationToken);
         var assignments = await LoadAssignmentDtosAsync(cancellationToken);
         return (ToUserDto(user, assignments.GetValueOrDefault(user.Id) ?? []), null);
     }

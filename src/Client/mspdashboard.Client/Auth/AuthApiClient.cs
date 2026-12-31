@@ -51,6 +51,33 @@ public sealed class AuthApiClient {
         await _http.PostAsync("api/auth/logout", null);
     }
 
+    public async Task<(bool Succeeded, string? Error)> ForgotPasswordAsync(string email, string? tenantSubdomain) {
+        var response = await _http.PostAsJsonAsync("api/auth/forgot-password", new {
+            email,
+            tenantSubdomain
+        });
+        if (!response.IsSuccessStatusCode) {
+            return (false, await ProblemDetailsReader.ReadMessageAsync(response, "Could not send a reset email."));
+        }
+
+        return (true, null);
+    }
+
+    public async Task<(bool Succeeded, string? Error)> ResetPasswordAsync(
+        string email, string token, string password, string? tenantSubdomain) {
+        var response = await _http.PostAsJsonAsync("api/auth/reset-password", new {
+            email,
+            token,
+            password,
+            tenantSubdomain
+        });
+        if (!response.IsSuccessStatusCode) {
+            return (false, await ProblemDetailsReader.ReadMessageAsync(response, "Could not reset the password."));
+        }
+
+        return (true, null);
+    }
+
     public string SsoChallengeUrl(Guid providerId, string returnUrl = "/") {
         return $"api/auth/sso/{providerId:D}/challenge?returnUrl={Uri.EscapeDataString(returnUrl)}";
     }
