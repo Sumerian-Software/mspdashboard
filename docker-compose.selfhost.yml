@@ -10,3 +10,4 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       Setup__AllowFirstRun: "true"
       JwtSettings__Secret: ${JWT_SECRET:?Set JWT_SECRET to a random string of at least 32 characters}
+      DataProtection__KeysPath: /var/mspdashboard/keys

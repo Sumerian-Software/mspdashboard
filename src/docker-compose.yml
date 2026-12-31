@@ -42,13 +42,16 @@ services:
       Setup__AllowFirstRun: "true"
       ConnectionStrings__DefaultConnection: Host=postgres;Database=mspdashboard;Username=postgres;Password=postgres
       ConnectionStrings__Redis: redis:6379
+      DataProtection__KeysPath: /var/mspdashboard/keys
+    volumes:
+      - dataprotection-keys:/var/mspdashboard/keys
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health/ready"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -57,3 +60,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  dataprotection-keys:

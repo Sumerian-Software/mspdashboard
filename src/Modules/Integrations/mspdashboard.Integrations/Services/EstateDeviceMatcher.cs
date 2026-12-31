@@ -206,9 +206,9 @@ internal static class EstateDeviceMatcher {
             body,
             "hostname", "hostName", "host_name", "systemName", "dnsName", "netbiosName",
             "deviceName", "DeviceName", "computerName", "computer_dns_name", "name", "displayName",
-            "DisplayName") ?? record.DisplayName);
+            "DisplayName", "key_field", "inventory_number") ?? record.DisplayName);
         var serial = NormalizeSerial(FirstString(
-            body, "serialNumber", "serial_number", "serial-number", "serial", "SerialNumber"));
+            body, "serialNumber", "serial_number", "serial-number", "serial", "SerialNumber", "serialnumber"));
         var mac = NormalizeMac(FirstMac(body));
         var health = ReadHealth(body);
 
@@ -227,6 +227,10 @@ internal static class EstateDeviceMatcher {
     private static (bool Unhealthy, string? Detail) ReadHealth(JsonElement body) {
         if (TryBool(body, "accountEnabled", out var enabled) && !enabled) {
             return (true, "Directory account is disabled.");
+        }
+
+        if (TryBool(body, "inactive", out var inactive) && inactive) {
+            return (true, "Reported inactive.");
         }
 
         if (TryBool(body, "offline", out var offline) && offline) {

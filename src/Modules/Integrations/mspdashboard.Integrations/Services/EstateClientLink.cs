@@ -33,6 +33,7 @@ internal static class EstateClientLink {
             "connectwise" => NestedId(root, "company") ?? FirstId(root, "companyId"),
             "autotask" => FirstId(root, "companyID", "companyId", "CompanyID"),
             "quickbooks" => NestedId(root, "CustomerRef") ?? NestedId(root, "customerRef"),
+            "halopsa" => FirstId(root, "client_id", "clientId"),
             _ => null
         };
     }

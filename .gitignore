@@ -408,6 +408,10 @@ $RECYCLE.BIN/
 # Machine-specific application settings (Development defaults are committed)
 appsettings.Local.json
 
+# ASP.NET Data Protection keys
+keys/
+**/keys/
+
 # Database files
 *.db
 *.sqlite

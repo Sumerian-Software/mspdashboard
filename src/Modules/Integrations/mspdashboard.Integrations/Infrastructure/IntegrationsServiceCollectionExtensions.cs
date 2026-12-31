@@ -21,7 +21,6 @@ public static class IntegrationsServiceCollectionExtensions {
     public static IServiceCollection AddIntegrations(
         this IServiceCollection services,
         IConfiguration configuration) {
-        services.AddDataProtection();
         services.AddHttpContextAccessor();
         services.AddSingleton<HaloPsaSecretProtector>();
         services.AddSingleton<IntegrationSecretProtector>();

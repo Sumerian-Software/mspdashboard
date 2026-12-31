@@ -9,7 +9,12 @@ public sealed record HaloPsaConnectionDto(
     string? LastCheckFailureCode,
     string? LastCheckMessage,
     string? LastCheckLiveFact,
-    DateTime? LastCheckedAt);
+    DateTime? LastCheckedAt,
+    bool? LastSyncSucceeded,
+    string? LastSyncFailureCode,
+    string? LastSyncMessage,
+    IReadOnlyDictionary<string, int>? LastSyncCounts,
+    DateTime? LastSyncedAt);
 
 public sealed record SaveHaloPsaConnectionRequest(
     string InstanceUrl,
@@ -22,7 +27,11 @@ public sealed record HaloPsaConnectionStatusDto(
     string? FailureCode,
     string? Message,
     string? LiveFact,
-    DateTime? LastCheckedAt);
+    DateTime? LastCheckedAt,
+    bool? LastSyncSucceeded,
+    string? LastSyncMessage,
+    IReadOnlyDictionary<string, int>? LastSyncCounts,
+    DateTime? LastSyncedAt);
 
 public sealed record HaloPsaCheckResponse(
     bool Connected,
@@ -30,3 +39,10 @@ public sealed record HaloPsaCheckResponse(
     string Message,
     string? LiveFact,
     DateTime CheckedAt);
+
+public sealed record HaloPsaSyncResponse(
+    bool Succeeded,
+    string? FailureCode,
+    string Message,
+    IReadOnlyDictionary<string, int> Counts,
+    DateTime SyncedAt);

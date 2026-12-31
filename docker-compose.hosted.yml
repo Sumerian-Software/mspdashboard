@@ -1,0 +1,13 @@
+# Hosted overlay for the repository-root compose file.
+#   export JWT_SECRET="$(openssl rand -base64 32)"
+#   docker compose -f docker-compose.yml -f docker-compose.hosted.yml up -d --build
+# Put a TLS reverse proxy in front of port 8080. This file does not create DNS.
+services:
+  host:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Setup__AllowFirstRun: "true"
+      JwtSettings__Secret: ${JWT_SECRET:?Set JWT_SECRET to a random string of at least 32 characters}
+      ForwardedHeaders__Enabled: "true"
+      DataProtection__KeysPath: /var/mspdashboard/keys
+      AllowedHosts: portal.mspdashboard.io;localhost;127.0.0.1

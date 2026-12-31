@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using mspdashboard.Integrations.Sync;
+using mspdashboard.Integrations.Vendors;
 
 namespace mspdashboard.Integrations.HaloPsa;
 
@@ -17,6 +19,10 @@ public sealed class HaloPsaClient {
     /// Read-only ticket scope used by halopsa-mcp TriggerTicketReader for unattended reads.
     /// </summary>
     internal const string TicketReadScope = "read:tickets";
+    /// <summary>
+    /// Read-only customer and asset scopes for the estate snapshot. Still client id and secret only.
+    /// </summary>
+    internal const string SnapshotReadScope = "read:customers read:assets";
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<HaloPsaClient> _logger;
@@ -41,12 +47,54 @@ public sealed class HaloPsaClient {
 
         var http = _httpClientFactory.CreateClient(HttpClientName);
         var tokenResult = await RequestTokenAsync(
-            http, instance, tenant, clientId, clientSecret, cancellationToken);
+            http, instance, tenant, clientId, clientSecret, TicketReadScope, cancellationToken);
         if (!tokenResult.Succeeded) {
             return tokenResult.Failure!;
         }
 
         return await ReadTicketsAsync(http, instance, tenant, tokenResult.AccessToken!, cancellationToken);
+    }
+
+    public async Task<VendorSyncResult> SyncAsync(
+        string instanceUrl,
+        string clientId,
+        string clientSecret,
+        CancellationToken cancellationToken) {
+        if (!TryNormalizeInstanceUrl(instanceUrl, out var instance, out var urlError)) {
+            return VendorSyncResult.Failure("invalid_instance_url", urlError);
+        }
+
+        if (!TryGetTenant(instance, out var tenant, out var tenantError)) {
+            return VendorSyncResult.Failure("invalid_instance_url", tenantError);
+        }
+
+        var http = _httpClientFactory.CreateClient(HttpClientName);
+        var tokenResult = await RequestTokenAsync(
+            http, instance, tenant, clientId, clientSecret, SnapshotReadScope, cancellationToken);
+        if (!tokenResult.Succeeded) {
+            return VendorSyncResult.Failure(
+                tokenResult.Failure!.FailureCode ?? "token_failed",
+                tokenResult.Failure.Message);
+        }
+
+        var records = new List<SyncedDraft>();
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (resource, path, collection) in new[] {
+                     ("clients", "/api/Client", "clients"),
+                     ("users", "/api/Users", "users"),
+                     ("assets", "/api/Asset", "assets")
+                 }) {
+            var pulled = await PullPagedAsync(
+                http, instance, tenant, tokenResult.AccessToken!, resource, path, collection, cancellationToken);
+            if (pulled.Failure is not null) {
+                return VendorSyncResult.Failure(pulled.Failure.FailureCode!, pulled.Failure.Message);
+            }
+
+            counts[resource] = pulled.Records.Count;
+            records.AddRange(pulled.Records);
+        }
+
+        return VendorSyncResult.Success("HaloPSA", counts, records);
     }
 
     internal static bool TryNormalizeInstanceUrl(
@@ -104,13 +152,14 @@ public sealed class HaloPsaClient {
         string tenant,
         string clientId,
         string clientSecret,
+        string scope,
         CancellationToken cancellationToken) {
         var tokenUrl = $"{FormatBaseUrl(instance)}/auth/token?tenant={Uri.EscapeDataString(tenant)}";
         var parameters = new Dictionary<string, string> {
             ["grant_type"] = "client_credentials",
             ["client_id"] = clientId,
             ["client_secret"] = clientSecret,
-            ["scope"] = TicketReadScope
+            ["scope"] = scope
         };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, tokenUrl) {
@@ -245,6 +294,104 @@ public sealed class HaloPsaClient {
 
             return HaloPsaCheckResult.Success(liveFact);
         }
+    }
+
+    private async Task<(HaloPsaCheckResult? Failure, List<SyncedDraft> Records)> PullPagedAsync(
+        HttpClient http,
+        Uri instance,
+        string tenant,
+        string accessToken,
+        string resource,
+        string path,
+        string collection,
+        CancellationToken cancellationToken) {
+        var records = new List<SyncedDraft>();
+        var page = 1;
+        while (records.Count < SyncSupport.MaxRecords) {
+            var url = BuildApiUrl(instance, path, tenant, new Dictionary<string, string> {
+                ["pageinate"] = "true",
+                ["page_no"] = page.ToString(),
+                ["page_size"] = SyncSupport.PageSize.ToString()
+            });
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            HttpResponseMessage response;
+            try {
+                response = await http.SendAsync(request, cancellationToken);
+            } catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested) {
+                return (HaloPsaCheckResult.Failure(
+                    "read_timeout",
+                    $"Timed out reading HaloPSA {resource} from {instance.Host}."), []);
+            } catch (HttpRequestException ex) {
+                return (HaloPsaCheckResult.Failure(
+                    "read_unreachable",
+                    $"Could not reach HaloPSA API at {instance.Host}: {ex.Message}"), []);
+            }
+
+            using (response) {
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                if (response.StatusCode == HttpStatusCode.Unauthorized) {
+                    return (HaloPsaCheckResult.Failure(
+                        "read_unauthorized",
+                        "HaloPSA rejected the access token on the estate read."), []);
+                }
+
+                if (response.StatusCode == HttpStatusCode.Forbidden) {
+                    return (HaloPsaCheckResult.Failure(
+                        "read_forbidden",
+                        "HaloPSA denied the estate read. Grant customer and asset read permission to the API application."), []);
+                }
+
+                if (!response.IsSuccessStatusCode) {
+                    return (HaloPsaCheckResult.Failure(
+                        "read_failed",
+                        $"HaloPSA {resource} read failed with HTTP {(int)response.StatusCode}."), []);
+                }
+
+                if (!LooksLikeJson(body)) {
+                    return (HaloPsaCheckResult.Failure(
+                        "read_not_json",
+                        $"HaloPSA {resource} read did not return JSON."), []);
+                }
+
+                List<JsonElement> items;
+                try {
+                    using var doc = JsonDocument.Parse(body);
+                    items = SyncSupport.ReadItems(doc.RootElement, collection);
+                } catch (JsonException) {
+                    return (HaloPsaCheckResult.Failure(
+                        "read_not_json",
+                        $"HaloPSA {resource} read did not return JSON."), []);
+                }
+
+                if (items.Count == 0) {
+                    break;
+                }
+
+                foreach (var item in items) {
+                    if (records.Count >= SyncSupport.MaxRecords) {
+                        break;
+                    }
+
+                    records.Add(new SyncedDraft(
+                        resource,
+                        SyncSupport.ExternalId(item, records.Count),
+                        SyncSupport.DisplayName(item),
+                        SyncSupport.SanitizePayload(item)));
+                }
+
+                if (items.Count < SyncSupport.PageSize) {
+                    break;
+                }
+
+                page++;
+            }
+        }
+
+        return (null, records);
     }
 
     /// <summary>

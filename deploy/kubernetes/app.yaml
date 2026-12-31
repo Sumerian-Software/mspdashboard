@@ -41,9 +41,14 @@ spec:
                 secretKeyRef:
                   name: mspdashboard
                   key: jwt-secret
+            - name: DataProtection__KeysPath
+              value: /var/mspdashboard/keys
+          volumeMounts:
+            - name: dataprotection
+              mountPath: /var/mspdashboard/keys
           readinessProbe:
             httpGet:
-              path: /api/health
+              path: /api/health/ready
               port: http
             periodSeconds: 5
           livenessProbe:
@@ -51,6 +56,10 @@ spec:
               path: /api/health
               port: http
             periodSeconds: 10
+      volumes:
+        - name: dataprotection
+          persistentVolumeClaim:
+            claimName: dataprotection-keys
 ---
 apiVersion: v1
 kind: Service

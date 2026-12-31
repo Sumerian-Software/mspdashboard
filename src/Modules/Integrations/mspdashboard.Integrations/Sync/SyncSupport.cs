@@ -106,6 +106,7 @@ public static class SyncSupport {
                      "displayName", "DisplayName", "name", "Name", "companyName", "CompanyName",
                      "deviceName", "DeviceName", "systemName", "hostname", "hostName", "userPrincipalName", "FullyQualifiedName",
                      "invoiceNumber", "DocNumber", "summary", "Summary", "title", "Title",
+                     "key_field", "inventory_number",
                      "firstName", "FirstName"
                  }) {
             if (TryReadString(item, name, out var value)) {

@@ -1,0 +1,14 @@
+# Hosted overlay for the shared app at portal.mspdashboard.io.
+# Use with the base compose file on a host that terminates TLS in front of the app:
+#   export JWT_SECRET="$(openssl rand -base64 32)"
+#   docker compose -f src/docker-compose.yml -f src/docker-compose.hosted.yml up -d --build
+# PostgreSQL stays a separate service. This file does not create DNS or billing.
+services:
+  host:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Setup__AllowFirstRun: "true"
+      JwtSettings__Secret: ${JWT_SECRET:?Set JWT_SECRET to a random string of at least 32 characters}
+      ForwardedHeaders__Enabled: "true"
+      DataProtection__KeysPath: /var/mspdashboard/keys
+      AllowedHosts: portal.mspdashboard.io;localhost;127.0.0.1

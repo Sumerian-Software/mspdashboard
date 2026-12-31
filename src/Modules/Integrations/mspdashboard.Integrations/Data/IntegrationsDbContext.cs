@@ -39,6 +39,9 @@ public class IntegrationsDbContext : DbContext {
             entity.Property(e => e.LastCheckFailureCode).HasMaxLength(100);
             entity.Property(e => e.LastCheckMessage).HasMaxLength(1000);
             entity.Property(e => e.LastCheckLiveFact).HasMaxLength(500);
+            entity.Property(e => e.LastSyncFailureCode).HasMaxLength(100);
+            entity.Property(e => e.LastSyncMessage).HasMaxLength(1000);
+            entity.Property(e => e.LastSyncCountsJson).HasMaxLength(2000);
             entity.HasIndex(e => e.TenantId).IsUnique();
             entity.HasQueryFilter(e =>
                 !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);

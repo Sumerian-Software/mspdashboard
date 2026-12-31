@@ -10,7 +10,8 @@ internal static class EstateClassification {
         "devices",
         "agents",
         "configurations",
-        "intuneDevices"
+        "intuneDevices",
+        "assets"
     };
 
     public static readonly HashSet<string> DeviceTypes = InventoryTypes;
@@ -106,8 +107,7 @@ internal static class EstateClassification {
         PlannedTools.All(t => !string.Equals(t.Provider, provider, StringComparison.OrdinalIgnoreCase));
 
     public static bool StoresSnapshots(string provider) =>
-        ConnectorAvailable(provider) &&
-        !string.Equals(provider, "halopsa", StringComparison.OrdinalIgnoreCase);
+        ConnectorAvailable(provider);
 
     public static bool IsClientRecord(string provider, string resourceType) {
         return (provider, resourceType.ToLowerInvariant()) switch {
@@ -117,6 +117,7 @@ internal static class EstateClassification {
             ("connectwise", "companies") => true,
             ("autotask", "companies") => true,
             ("quickbooks", "customers") => true,
+            ("halopsa", "clients") => true,
             _ => false
         };
     }

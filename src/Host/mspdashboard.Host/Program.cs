@@ -22,6 +22,8 @@ using Wolverine.Postgresql;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddDashboardDataProtection();
+builder.AddDashboardForwardedHeaders();
 builder.Services.AddEndpointsApiExplorer();
 builder.AddDashboardSwagger();
 builder.Services.AddDashboardIdentity(builder.Configuration);
@@ -116,6 +118,14 @@ try {
     }
 } catch (Exception ex) when (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")) {
     app.Logger.LogWarning(ex, "Database migration or seed skipped.");
+} catch (Exception ex) {
+    app.Logger.LogCritical(ex, "Database migration failed. The host will not start.");
+    throw;
+}
+
+app.UseDashboardForwardedHeaders();
+if (!app.Environment.IsDevelopment()) {
+    app.UseHsts();
 }
 
 app.UseHttpsRedirection();

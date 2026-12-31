@@ -9,4 +9,9 @@ public class HaloPsaConnection : BaseTenantEntity {
     public string? LastCheckMessage { get; set; }
     public string? LastCheckLiveFact { get; set; }
     public DateTime? LastCheckedAt { get; set; }
+    public bool? LastSyncSucceeded { get; set; }
+    public string? LastSyncFailureCode { get; set; }
+    public string? LastSyncMessage { get; set; }
+    public string? LastSyncCountsJson { get; set; }
+    public DateTime? LastSyncedAt { get; set; }
 }

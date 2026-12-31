@@ -71,6 +71,10 @@ if [[ "$ENVIRONMENT_NAME" != "Development" && -z "${JwtSettings__Secret:-}" ]]; 
   exit 1
 fi
 
+if [[ "$ENVIRONMENT_NAME" != "Development" && -z "${DataProtection__KeysPath:-}" ]]; then
+  export DataProtection__KeysPath="$ROOT/keys"
+fi
+
 export ASPNETCORE_ENVIRONMENT="$ENVIRONMENT_NAME"
 export ASPNETCORE_URLS="${ASPNETCORE_URLS:-http://localhost:5000}"
 

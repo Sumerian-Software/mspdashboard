@@ -11,3 +11,4 @@ services:
       # Required for the first organization. Remove this after setup completes.
       Setup__AllowFirstRun: "true"
       JwtSettings__Secret: ${JWT_SECRET:?Set JWT_SECRET to a random string of at least 32 characters}
+      DataProtection__KeysPath: /var/mspdashboard/keys

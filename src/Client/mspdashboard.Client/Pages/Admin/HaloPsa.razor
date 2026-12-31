@@ -7,7 +7,7 @@
 <PageTitle>HaloPSA</PageTitle>
 
 <MudText Typo="Typo.h4" GutterBottom="true">HaloPSA</MudText>
-<MudText Class="mb-4">Save this tenant's HaloPSA instance URL, client id, and client secret from a Client ID and Secret (Services) API application. The host uses those credentials only, with no Halo user login, then makes one read-only ticket call.</MudText>
+<MudText Class="mb-4">Save this tenant's HaloPSA instance URL, client id, and client secret from a Client ID and Secret (Services) API application. The host uses those credentials only, with no Halo user login. Check reads one ticket. Sync now stores clients, users, and assets for Inventory, People, and Gaps. Grant ticket, customer, and asset read permission to the API application.</MudText>
 
 @if (_loading) {
     <MudProgressLinear Indeterminate="true" />
@@ -32,9 +32,29 @@
                            Disabled="_saving || !_configured">
                     Check connection
                 </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="SyncAsync"
+                           Disabled="_saving || !_configured">
+                    Sync now
+                </MudButton>
             </MudStack>
         </MudItem>
     </MudGrid>
+
+    @if (_records.Count > 0) {
+        <MudText Typo="Typo.h6" Class="mt-4 mb-2">Last sync snapshot</MudText>
+        <MudTable Items="_records" Hover="true" Dense="true">
+            <HeaderContent>
+                <MudTh>Type</MudTh>
+                <MudTh>Name</MudTh>
+                <MudTh>Id</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.ResourceType</MudTd>
+                <MudTd>@context.DisplayName</MudTd>
+                <MudTd>@context.ExternalId</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
 }
 
 @code {
@@ -45,6 +65,7 @@
     private string? _statusMessage;
     private Severity _statusSeverity = Severity.Info;
     private SaveForm _form = new();
+    private List<SyncedRecordDto> _records = [];
 
     protected override async Task OnInitializedAsync() {
         await ReloadAsync();
@@ -58,6 +79,7 @@
                 _configured = false;
                 _hasSecret = false;
                 _form = new SaveForm();
+                _records = [];
                 _statusMessage = "HaloPSA is not configured for this tenant.";
                 _statusSeverity = Severity.Info;
                 return;
@@ -79,6 +101,15 @@
             _form.ClientId = dto.ClientId;
             _form.ClientSecret = string.Empty;
             ApplyCheck(dto.LastCheckSucceeded, dto.LastCheckMessage, dto.LastCheckLiveFact);
+            if (dto.LastSyncSucceeded is true && !string.IsNullOrWhiteSpace(dto.LastSyncMessage)) {
+                _statusMessage = dto.LastSyncMessage;
+                _statusSeverity = Severity.Success;
+            } else if (dto.LastSyncSucceeded is false && !string.IsNullOrWhiteSpace(dto.LastSyncMessage)) {
+                _statusMessage = dto.LastSyncMessage;
+                _statusSeverity = Severity.Error;
+            }
+
+            await LoadRecordsAsync();
         } catch {
             Snackbar.Add("Could not load HaloPSA settings. Ensure you are signed in as a tenant admin.", Severity.Error);
         } finally {
@@ -124,6 +155,47 @@
         }
     }
 
+    private async Task SyncAsync() {
+        _saving = true;
+        try {
+            var response = await Http.PostAsync("api/admin/integrations/halopsa/sync", null);
+            if (!response.IsSuccessStatusCode) {
+                var message = await ProblemDetailsReader.ReadMessageAsync(response, "HaloPSA sync failed.");
+                _statusMessage = message;
+                _statusSeverity = Severity.Error;
+                Snackbar.Add(message, Severity.Error);
+                return;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<HaloPsaSyncDto>();
+            if (result?.Succeeded is true) {
+                var synced = result.Message ?? "HaloPSA sync stored the snapshot.";
+                _statusMessage = synced;
+                _statusSeverity = Severity.Success;
+                Snackbar.Add(synced, Severity.Success);
+                await LoadRecordsAsync();
+            } else {
+                var message = result?.Message ?? "HaloPSA sync failed.";
+                _statusMessage = message;
+                _statusSeverity = Severity.Error;
+                Snackbar.Add(message, Severity.Error);
+            }
+        } finally {
+            _saving = false;
+        }
+    }
+
+    private async Task LoadRecordsAsync() {
+        var response = await Http.GetAsync("api/admin/integrations/halopsa/records");
+        if (!response.IsSuccessStatusCode) {
+            _records = [];
+            return;
+        }
+
+        var list = await response.Content.ReadFromJsonAsync<SyncedRecordListDto>();
+        _records = list?.Records ?? [];
+    }
+
     private void ApplyCheck(bool? connected, string? message, string? liveFact) {
         if (connected is true) {
             _statusMessage = string.IsNullOrWhiteSpace(liveFact)
@@ -155,12 +227,29 @@
         public bool? LastCheckSucceeded { get; set; }
         public string? LastCheckMessage { get; set; }
         public string? LastCheckLiveFact { get; set; }
+        public bool? LastSyncSucceeded { get; set; }
+        public string? LastSyncMessage { get; set; }
     }
 
     private sealed class HaloPsaCheckDto {
         public bool Connected { get; set; }
         public string? Message { get; set; }
         public string? LiveFact { get; set; }
+    }
+
+    private sealed class HaloPsaSyncDto {
+        public bool Succeeded { get; set; }
+        public string? Message { get; set; }
+    }
+
+    private sealed class SyncedRecordListDto {
+        public List<SyncedRecordDto> Records { get; set; } = [];
+    }
+
+    private sealed class SyncedRecordDto {
+        public string ResourceType { get; set; } = string.Empty;
+        public string ExternalId { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
     }
 
     private sealed class SaveForm {

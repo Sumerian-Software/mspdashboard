@@ -16,7 +16,7 @@
 } else if (_records.Count == 0) {
     <MudAlert Severity="Severity.Info" Class="mb-4">
         @if (Filter.ClientId is null) {
-            <span>No inventory has been synced yet. Connect NinjaOne, Microsoft Graph, Huntress, IT Glue, or a client Microsoft tenant, then run Sync now. Stored devices, agents, configurations, and Intune devices will appear here.</span>
+            <span>No inventory has been synced yet. Connect HaloPSA, NinjaOne, Microsoft Graph, Huntress, IT Glue, or a client Microsoft tenant, then run Sync now. Stored devices, agents, configurations, Intune devices, and HaloPSA assets will appear here.</span>
         } else {
             <span>No stored inventory is mapped to this client.</span>
         }

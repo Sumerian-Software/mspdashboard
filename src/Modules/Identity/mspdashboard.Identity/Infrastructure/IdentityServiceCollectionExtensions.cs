@@ -15,7 +15,6 @@ public static class IdentityServiceCollectionExtensions {
     public static IServiceCollection AddDashboardIdentity(
         this IServiceCollection services,
         IConfiguration configuration) {
-        services.AddDataProtection();
         services.AddHttpContextAccessor();
         services.AddSingleton<SsoSecretProtector>();
         services.AddScoped<IPortalAuthService, PortalAuthService>();
