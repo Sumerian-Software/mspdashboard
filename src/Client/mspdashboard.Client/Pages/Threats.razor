@@ -1,5 +1,5 @@
 @page "/threats"
-@attribute [Authorize]
+@attribute [Authorize(Policy = "perm:threats.read")]
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject EstateClientFilter Filter

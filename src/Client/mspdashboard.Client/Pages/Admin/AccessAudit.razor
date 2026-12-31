@@ -1,0 +1,53 @@
+@page "/admin/access-audit"
+@attribute [Authorize(Policy = "perm:audit.read")]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<PageTitle>Access audit</PageTitle>
+
+<MudText Typo="Typo.h4" GutterBottom="true">Access audit</MudText>
+<MudText Class="mb-4">Role, user, and assignment changes for this tenant.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else if (_events.Count == 0) {
+    <MudAlert Severity="Severity.Info">No role or permission changes are recorded yet.</MudAlert>
+} else {
+    <MudTable Items="_events" Hover="true" Dense="true">
+        <HeaderContent>
+            <MudTh>When (UTC)</MudTh>
+            <MudTh>Actor</MudTh>
+            <MudTh>Action</MudTh>
+            <MudTh>Detail</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.CreatedAt.ToString("u")</MudTd>
+            <MudTd>@(context.ActorEmail ?? "system")</MudTd>
+            <MudTd>@context.Action</MudTd>
+            <MudTd>@context.Detail</MudTd>
+        </RowTemplate>
+    </MudTable>
+}
+
+@code {
+    private bool _loading = true;
+    private List<AuditDto> _events = [];
+
+    protected override async Task OnInitializedAsync() {
+        try {
+            _events = await Http.GetFromJsonAsync<List<AuditDto>>("api/admin/rbac-audit") ?? [];
+        } catch {
+            Snackbar.Add("Could not load the access audit.", Severity.Error);
+        } finally {
+            _loading = false;
+        }
+    }
+
+    private sealed class AuditDto {
+        public DateTime CreatedAt { get; set; }
+        public string? ActorEmail { get; set; }
+        public string Action { get; set; } = string.Empty;
+        public string Detail { get; set; } = string.Empty;
+    }
+}

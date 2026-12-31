@@ -9,6 +9,8 @@ using mspdashboard.Host.Authentication;
 using mspdashboard.Host.Infrastructure;
 using mspdashboard.Host.Middleware;
 using mspdashboard.Host.Services;
+using mspdashboard.Identity.Contracts;
+using mspdashboard.Identity.Data;
 using mspdashboard.Identity.Infrastructure;
 using mspdashboard.Integrations.Data;
 using mspdashboard.Integrations.Features.HaloPsa;
@@ -88,10 +90,12 @@ if (app.Environment.IsDevelopment()) {
 try {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var identityDb = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
     var integrationsDb = scope.ServiceProvider.GetRequiredService<IntegrationsDbContext>();
     if (db.Database.IsRelational() &&
         db.Database.ProviderName?.Contains("Npgsql", StringComparison.Ordinal) == true) {
         await db.Database.MigrateAsync();
+        await identityDb.Database.MigrateAsync();
         await integrationsDb.Database.MigrateAsync();
     } else if ((app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")) &&
                db.Database.IsRelational() &&
@@ -110,6 +114,11 @@ try {
 
     if (app.Environment.IsDevelopment() && app.Configuration.GetValue("SeedDemoData", true)) {
         await DevDataSeeder.SeedAsync(app.Services, app.Logger);
+    }
+
+    if (db.Database.IsRelational() &&
+        db.Database.ProviderName?.Contains("Npgsql", StringComparison.Ordinal) == true) {
+        await RbacStartup.EnsureAllTenantsAsync(scope.ServiceProvider);
     }
 } catch (Exception ex) when (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")) {
     app.Logger.LogWarning(ex, "Database migration or seed skipped.");
@@ -132,6 +141,7 @@ app.UseRateLimiter();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<ClaimTenantResolutionMiddleware>();
+app.UseMiddleware<RequireTenantContextMiddleware>();
 app.UseAuthorization();
 
 app.MapWolverineEndpoints(opts => {

@@ -1,5 +1,5 @@
 @page "/admin/clients"
-@attribute [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+@attribute [Authorize(Policy = "perm:clients.manage")]
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar

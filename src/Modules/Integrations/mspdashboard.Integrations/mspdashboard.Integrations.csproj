@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Core\mspdashboard.Core.Contracts\mspdashboard.Core.Contracts.csproj" />
+    <ProjectReference Include="..\..\Identity\mspdashboard.Identity.Contracts\mspdashboard.Identity.Contracts.csproj" />
     <ProjectReference Include="..\mspdashboard.Integrations.Contracts\mspdashboard.Integrations.Contracts.csproj" />
     <ProjectReference Include="..\..\..\Shared\mspdashboard.Shared\mspdashboard.Shared.csproj" />
   </ItemGroup>

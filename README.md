@@ -127,7 +127,15 @@ See [docs/hosted.md](docs/hosted.md) for production settings, health checks, mig
 
 A self-hosted install stays on the single-process, Docker, and Kubernetes paths above. Those paths do not require hosted billing or a separate management site.
 
-`GET /api/health` is liveness. `GET /api/health/ready` is readiness and checks PostgreSQL. On startup the host applies EF Core migrations for the Core and Integrations stores. Identity tables are created by the Core migrations.
+`GET /api/health` is liveness. `GET /api/health/ready` is readiness and checks PostgreSQL. On startup the host applies EF Core migrations for the Core, Identity, and Integrations stores. Original Identity tables are still created by the Core migrations. Identity then applies RBAC tables.
+
+## Roles and permissions
+
+Access is permission-based. Each tenant gets Owner, Admin, Technician, Read-only, and Billing. Custom roles are built from the permission catalog. The first setup user is Owner. Existing `TenantAdmin` users are mapped to Owner on startup. Users with no role become Read-only.
+
+Users with `users.manage` manage people at `/admin/users`. Users with `roles.manage` manage roles at `/admin/roles`. The API enforces the same permissions; hiding a nav item is not enough.
+
+Estate reads can be limited to mapped clients. Administration permissions such as integrations, SSO, users, and roles apply only from a tenant-wide assignment.
 
 ## JWT secret
 

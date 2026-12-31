@@ -2,7 +2,7 @@
 @inject EstateClientFilter Filter
 @implements IDisposable
 
-<AuthorizeView>
+<AuthorizeView Policy="perm:clients.read">
     <Authorized>
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mr-4">
             <MudText Typo="Typo.caption" Style="white-space: nowrap;">@(_helper ?? "Client")</MudText>

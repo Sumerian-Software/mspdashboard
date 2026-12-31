@@ -1,0 +1,240 @@
+@page "/admin/users"
+@attribute [Authorize(Policy = "perm-any:users.read|users.manage")]
+@using System.Net.Http.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<PageTitle>Users</PageTitle>
+
+<MudText Typo="Typo.h4" GutterBottom="true">Users</MudText>
+<MudText Class="mb-4">Assign tenant roles. A role can apply to every client, or to one mapped client for estate reads.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else {
+    <MudTable Items="_users" Hover="true" Dense="true" Class="mb-6">
+        <HeaderContent>
+            <MudTh>Email</MudTh>
+            <MudTh>Name</MudTh>
+            <MudTh>Active</MudTh>
+            <MudTh>Roles</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Email</MudTd>
+            <MudTd>@($"{context.FirstName} {context.LastName}".Trim())</MudTd>
+            <MudTd>@(context.IsActive ? "Yes" : "No")</MudTd>
+            <MudTd>@RoleSummary(context)</MudTd>
+            <MudTd>
+                <AuthorizeView Policy="perm:users.manage" Context="auth">
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => BeginEdit(context))">Edit</MudButton>
+                </AuthorizeView>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+
+    <AuthorizeView Policy="perm:users.manage">
+        <MudText Typo="Typo.h6" Class="mb-3">@(_editingId is null ? "Add user" : "Edit user")</MudText>
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_email" Label="Email" Variant="Variant.Outlined" Class="mb-3" Disabled="_editingId is not null" />
+                <MudTextField @bind-Value="_firstName" Label="First name" Variant="Variant.Outlined" Class="mb-3" />
+                <MudTextField @bind-Value="_lastName" Label="Last name" Variant="Variant.Outlined" Class="mb-3" />
+                @if (_editingId is null) {
+                    <MudTextField @bind-Value="_password" Label="Password" Variant="Variant.Outlined" InputType="InputType.Password" Class="mb-3" />
+                } else {
+                    <MudSwitch @bind-Value="_isActive" Label="Active" Color="Color.Primary" Class="mb-3" />
+                }
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Role assignments</MudText>
+                @foreach (var assignment in _assignments) {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+                        <MudSelect T="Guid" @bind-Value="assignment.RoleId" Label="Role" Variant="Variant.Outlined" Dense="true">
+                            @foreach (var role in _roles) {
+                                <MudSelectItem T="Guid" Value="@role.Id">@role.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudSelect T="string" @bind-Value="assignment.ClientKey" Label="Client scope" Variant="Variant.Outlined" Dense="true">
+                            <MudSelectItem T="string" Value="@AllClients">All clients</MudSelectItem>
+                            @foreach (var client in _clients) {
+                                <MudSelectItem T="string" Value="@client.Id.ToString("D")">@client.DisplayName</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" OnClick="@(() => _assignments.Remove(assignment))" />
+                    </MudStack>
+                }
+                <MudButton Variant="Variant.Text" OnClick="AddAssignment" Class="mb-3">Add role</MudButton>
+                <MudStack Row="true">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving">Save</MudButton>
+                    @if (_editingId is not null) {
+                        <MudButton Variant="Variant.Text" OnClick="ResetForm">Cancel</MudButton>
+                    }
+                </MudStack>
+            </MudItem>
+        </MudGrid>
+    </AuthorizeView>
+}
+
+@code {
+    private const string AllClients = "";
+    private bool _loading = true;
+    private bool _saving;
+    private Guid? _editingId;
+    private string _email = string.Empty;
+    private string _firstName = string.Empty;
+    private string _lastName = string.Empty;
+    private string _password = string.Empty;
+    private bool _isActive = true;
+    private List<UserDto> _users = [];
+    private List<RoleDto> _roles = [];
+    private List<ClientDto> _clients = [];
+    private List<AssignmentForm> _assignments = [];
+
+    protected override async Task OnInitializedAsync() {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync() {
+        _loading = true;
+        try {
+            _users = await Http.GetFromJsonAsync<List<UserDto>>("api/admin/users") ?? [];
+            var rolesResponse = await Http.GetAsync("api/admin/roles");
+            _roles = rolesResponse.IsSuccessStatusCode
+                ? await rolesResponse.Content.ReadFromJsonAsync<List<RoleDto>>() ?? []
+                : [];
+            var clientsResponse = await Http.GetAsync("api/estate/clients");
+            if (clientsResponse.IsSuccessStatusCode) {
+                var list = await clientsResponse.Content.ReadFromJsonAsync<ClientListDto>();
+                _clients = list?.Clients ?? [];
+            }
+        } catch {
+            Snackbar.Add("Could not load users.", Severity.Error);
+        } finally {
+            _loading = false;
+        }
+    }
+
+    private void BeginEdit(UserDto user) {
+        _editingId = user.Id;
+        _email = user.Email;
+        _firstName = user.FirstName ?? string.Empty;
+        _lastName = user.LastName ?? string.Empty;
+        _isActive = user.IsActive;
+        _assignments = user.Assignments.Select(a => new AssignmentForm {
+            RoleId = a.RoleId,
+            ClientKey = a.ClientId?.ToString("D") ?? AllClients
+        }).ToList();
+    }
+
+    private void ResetForm() {
+        _editingId = null;
+        _email = string.Empty;
+        _firstName = string.Empty;
+        _lastName = string.Empty;
+        _password = string.Empty;
+        _isActive = true;
+        _assignments = [];
+    }
+
+    private void AddAssignment() {
+        _assignments.Add(new AssignmentForm {
+            RoleId = _roles.FirstOrDefault()?.Id ?? Guid.Empty,
+            ClientKey = AllClients
+        });
+    }
+
+    private async Task SaveAsync() {
+        _saving = true;
+        try {
+            if (_editingId is null) {
+                var response = await Http.PostAsJsonAsync("api/admin/users", new {
+                    email = _email,
+                    password = _password,
+                    firstName = _firstName,
+                    lastName = _lastName,
+                    assignments = AssignmentPayload()
+                });
+                if (!response.IsSuccessStatusCode) {
+                    Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not create the user."), Severity.Error);
+                    return;
+                }
+            } else {
+                var update = await Http.PutAsJsonAsync($"api/admin/users/{_editingId}", new {
+                    firstName = _firstName,
+                    lastName = _lastName,
+                    isActive = _isActive
+                });
+                if (!update.IsSuccessStatusCode) {
+                    Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(update, "Could not update the user."), Severity.Error);
+                    return;
+                }
+
+                var roles = await Http.PutAsJsonAsync($"api/admin/users/{_editingId}/roles", new {
+                    assignments = AssignmentPayload()
+                });
+                if (!roles.IsSuccessStatusCode) {
+                    Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(roles, "Could not update role assignments."), Severity.Error);
+                    return;
+                }
+            }
+
+            Snackbar.Add("User saved.", Severity.Success);
+            ResetForm();
+            await ReloadAsync();
+        } finally {
+            _saving = false;
+        }
+    }
+
+    private List<object> AssignmentPayload() =>
+        _assignments
+            .Where(a => a.RoleId != Guid.Empty)
+            .Select(a => (object)new {
+                roleId = a.RoleId,
+                clientId = Guid.TryParse(a.ClientKey, out var id) ? id : (Guid?)null
+            })
+            .ToList();
+
+    private static string RoleSummary(UserDto user) {
+        if (user.Assignments.Count == 0) {
+            return "None";
+        }
+
+        return string.Join(", ", user.Assignments.Select(a =>
+            a.ClientId is null ? a.RoleName : $"{a.RoleName} (one client)"));
+    }
+
+    private sealed class UserDto {
+        public Guid Id { get; set; }
+        public string Email { get; set; } = string.Empty;
+        public string? FirstName { get; set; }
+        public string? LastName { get; set; }
+        public bool IsActive { get; set; }
+        public List<AssignmentDto> Assignments { get; set; } = [];
+    }
+
+    private sealed class AssignmentDto {
+        public Guid RoleId { get; set; }
+        public string RoleName { get; set; } = string.Empty;
+        public Guid? ClientId { get; set; }
+    }
+
+    private sealed class RoleDto {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    private sealed class ClientListDto {
+        public List<ClientDto> Clients { get; set; } = [];
+    }
+
+    private sealed class ClientDto {
+        public Guid Id { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+    }
+
+    private sealed class AssignmentForm {
+        public Guid RoleId { get; set; }
+        public string ClientKey { get; set; } = AllClients;
+    }
+}

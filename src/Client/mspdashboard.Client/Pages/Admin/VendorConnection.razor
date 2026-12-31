@@ -1,9 +1,10 @@
 @page "/admin/integrations/{Provider}"
-@attribute [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+@attribute [Authorize(Policy = "perm-any:billing.manage|integrations.manage")]
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthState
 
 <PageTitle>@_title</PageTitle>
 
@@ -93,6 +94,19 @@
         ConfigureProvider();
         if (_unknown) {
             _loading = false;
+            return;
+        }
+
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        var canManageIntegrations = auth.User.HasClaim("permission", "integrations.manage");
+        var canManageBilling = auth.User.HasClaim("permission", "billing.manage");
+        if (_isQuickBooks) {
+            if (!canManageBilling && !canManageIntegrations) {
+                Navigation.NavigateTo("/");
+                return;
+            }
+        } else if (!canManageIntegrations) {
+            Navigation.NavigateTo("/");
             return;
         }
 

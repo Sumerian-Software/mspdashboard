@@ -18,7 +18,7 @@ public static class SaveHaloPsaConnectionHandler {
             : Problems.BadRequest("Tenant context is required.");
     }
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePut("/api/admin/integrations/halopsa")]
     public static async Task<IResult> Handle(
         SaveHaloPsaConnectionRequest request,

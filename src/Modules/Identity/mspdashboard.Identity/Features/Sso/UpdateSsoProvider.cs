@@ -18,7 +18,7 @@ public static class UpdateSsoProviderHandler {
             : Problems.BadRequest("Tenant context is required.");
     }
 
-    [Authorize(Roles = AppRoles.TenantAdmin + "," + AppRoles.PlatformAdmin)]
+    [Authorize(Policy = "perm:sso.manage")]
     [WolverinePut("/api/admin/sso-providers/{id:guid}")]
     public static async Task<IResult> Handle(
         Guid id,

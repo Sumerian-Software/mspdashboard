@@ -9,7 +9,7 @@ namespace mspdashboard.Identity.Features.Sso;
 [Transactional(typeof(IdentityDbContext))]
 
 public static class ListSsoProvidersHandler {
-    [Authorize(Roles = AppRoles.TenantAdmin + "," + AppRoles.PlatformAdmin)]
+    [Authorize(Policy = "perm:sso.manage")]
     [WolverineGet("/api/admin/sso-providers")]
     public static async Task<IResult> Handle(ISsoAdminService sso, CancellationToken cancellationToken) {
         if (!sso.HasTenantContext) {

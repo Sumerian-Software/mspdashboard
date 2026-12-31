@@ -1,21 +1,47 @@
 @using Microsoft.AspNetCore.Components.Authorization
+@using mspdashboard.Shared
 @inject AuthApiClient AuthApi
 @inject PortalAuthStateProvider AuthState
 @inject NavigationManager Navigation
 
 <MudNavMenu>
-    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Overview</MudNavLink>
-    <MudNavLink Href="/tools" Icon="@Icons.Material.Filled.Build">Tools</MudNavLink>
-    <MudNavLink Href="/inventory" Icon="@Icons.Material.Filled.Devices">Inventory</MudNavLink>
-    <MudNavLink Href="/people" Icon="@Icons.Material.Filled.People">People</MudNavLink>
-    <MudNavLink Href="/gaps" Icon="@Icons.Material.Filled.ReportProblem">Gaps</MudNavLink>
-    <MudNavLink Href="/threats" Icon="@Icons.Material.Filled.Warning">Threats</MudNavLink>
-    <AuthorizeView Roles="TenantAdmin,PlatformAdmin">
+    <AuthorizeView Policy="perm:overview.read">
+        <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Overview</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm:tools.read">
+        <MudNavLink Href="/tools" Icon="@Icons.Material.Filled.Build">Tools</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm:inventory.read">
+        <MudNavLink Href="/inventory" Icon="@Icons.Material.Filled.Devices">Inventory</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm:people.read">
+        <MudNavLink Href="/people" Icon="@Icons.Material.Filled.People">People</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm:gaps.read">
+        <MudNavLink Href="/gaps" Icon="@Icons.Material.Filled.ReportProblem">Gaps</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm:threats.read">
+        <MudNavLink Href="/threats" Icon="@Icons.Material.Filled.Warning">Threats</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm:clients.manage">
         <MudDivider Class="my-2" />
         <MudNavLink Href="/admin/clients" Icon="@Icons.Material.Filled.AccountTree">Client mapping</MudNavLink>
         <MudNavLink Href="/admin/clients/microsoft" Icon="@Icons.Material.Filled.Cloud">Client Microsoft tenants</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm-any:billing.manage|integrations.manage">
         <MudNavLink Href="/admin/integrations" Icon="@Icons.Material.Filled.Hub">Integrations</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm:sso.manage">
         <MudNavLink Href="/admin/sso" Icon="@Icons.Material.Filled.Security">SSO providers</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm-any:users.read|users.manage">
+        <MudNavLink Href="/admin/users" Icon="@Icons.Material.Filled.ManageAccounts">Users</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm:roles.manage">
+        <MudNavLink Href="/admin/roles" Icon="@Icons.Material.Filled.Badge">Roles</MudNavLink>
+    </AuthorizeView>
+    <AuthorizeView Policy="perm:audit.read">
+        <MudNavLink Href="/admin/access-audit" Icon="@Icons.Material.Filled.History">Access audit</MudNavLink>
     </AuthorizeView>
     <AuthorizeView>
         <Authorized>

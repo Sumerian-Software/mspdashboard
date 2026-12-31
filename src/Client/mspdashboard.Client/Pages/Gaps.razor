@@ -1,5 +1,5 @@
 @page "/gaps"
-@attribute [Authorize]
+@attribute [Authorize(Policy = "perm:gaps.read")]
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject EstateClientFilter Filter

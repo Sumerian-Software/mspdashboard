@@ -23,7 +23,7 @@ public sealed class SsoAdminService : ISsoAdminService {
         _schemeInvalidator = schemeInvalidator;
     }
 
-    public bool HasTenantContext => _tenantAccessor.EnsureResolved();
+    public bool HasTenantContext => _tenantAccessor.EnsureResolved() && _tenantAccessor.Current.TenantId.HasValue;
 
     public async Task<IReadOnlyList<SsoProviderDto>> ListAsync(CancellationToken cancellationToken) {
         var tenantId = _tenantAccessor.Current.TenantId!.Value;

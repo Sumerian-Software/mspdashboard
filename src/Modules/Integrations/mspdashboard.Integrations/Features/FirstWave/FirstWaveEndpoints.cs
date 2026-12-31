@@ -12,7 +12,7 @@ namespace mspdashboard.Integrations.Features.FirstWave;
 
 [Transactional(typeof(IntegrationsDbContext))]
 public static class FirstWaveCatalogHandler {
-    [Authorize]
+    [Authorize(Policy = "perm-any:tools.read|integrations.manage")]
     [WolverineGet("/api/integrations/status")]
     public static async Task<IResult> Handle(IntegrationsCatalogService catalog, CancellationToken cancellationToken) {
         if (!catalog.HasTenantContext) {
@@ -25,17 +25,17 @@ public static class FirstWaveCatalogHandler {
 
 [Transactional(typeof(IntegrationsDbContext))]
 public static class NinjaOneEndpoints {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/ninjaone")]
     public static Task<IResult> Get(NinjaOneAdminService service, CancellationToken cancellationToken) =>
         GetAsync(service, service.GetAsync, cancellationToken);
 
-    [Authorize]
+    [Authorize(Policy = "perm:tools.read")]
     [WolverineGet("/api/integrations/ninjaone/status")]
     public static Task<IResult> Status(NinjaOneAdminService service, CancellationToken cancellationToken) =>
         StatusAsync(service, service.GetStatusAsync, cancellationToken);
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePut("/api/admin/integrations/ninjaone")]
     public static Task<IResult> Save(
         SaveNinjaOneConnectionRequest request,
@@ -43,17 +43,17 @@ public static class NinjaOneEndpoints {
         CancellationToken cancellationToken) =>
         SaveAsync(service, () => service.SaveAsync(request, cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/ninjaone/check")]
     public static Task<IResult> Check(NinjaOneAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.CheckAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/ninjaone/sync")]
     public static Task<IResult> Sync(NinjaOneAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.SyncAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/ninjaone/records")]
     public static Task<IResult> Records(NinjaOneAdminService service, CancellationToken cancellationToken) =>
         RecordsAsync(service, NinjaOneAdminService.Provider, service.ListRecordsAsync, cancellationToken);
@@ -61,17 +61,17 @@ public static class NinjaOneEndpoints {
 
 [Transactional(typeof(IntegrationsDbContext))]
 public static class MicrosoftGraphEndpoints {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/microsoft-graph")]
     public static Task<IResult> Get(MicrosoftGraphAdminService service, CancellationToken cancellationToken) =>
         GetAsync(service, service.GetAsync, cancellationToken);
 
-    [Authorize]
+    [Authorize(Policy = "perm:tools.read")]
     [WolverineGet("/api/integrations/microsoft-graph/status")]
     public static Task<IResult> Status(MicrosoftGraphAdminService service, CancellationToken cancellationToken) =>
         StatusAsync(service, service.GetStatusAsync, cancellationToken);
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePut("/api/admin/integrations/microsoft-graph")]
     public static Task<IResult> Save(
         SaveMicrosoftGraphConnectionRequest request,
@@ -79,17 +79,17 @@ public static class MicrosoftGraphEndpoints {
         CancellationToken cancellationToken) =>
         SaveAsync(service, () => service.SaveAsync(request, cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/microsoft-graph/check")]
     public static Task<IResult> Check(MicrosoftGraphAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.CheckAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/microsoft-graph/sync")]
     public static Task<IResult> Sync(MicrosoftGraphAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.SyncAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/microsoft-graph/records")]
     public static Task<IResult> Records(MicrosoftGraphAdminService service, CancellationToken cancellationToken) =>
         RecordsAsync(service, MicrosoftGraphAdminService.Provider, service.ListRecordsAsync, cancellationToken);
@@ -97,17 +97,17 @@ public static class MicrosoftGraphEndpoints {
 
 [Transactional(typeof(IntegrationsDbContext))]
 public static class HuntressEndpoints {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/huntress")]
     public static Task<IResult> Get(HuntressAdminService service, CancellationToken cancellationToken) =>
         GetAsync(service, service.GetAsync, cancellationToken);
 
-    [Authorize]
+    [Authorize(Policy = "perm:tools.read")]
     [WolverineGet("/api/integrations/huntress/status")]
     public static Task<IResult> Status(HuntressAdminService service, CancellationToken cancellationToken) =>
         StatusAsync(service, service.GetStatusAsync, cancellationToken);
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePut("/api/admin/integrations/huntress")]
     public static Task<IResult> Save(
         SaveHuntressConnectionRequest request,
@@ -115,17 +115,17 @@ public static class HuntressEndpoints {
         CancellationToken cancellationToken) =>
         SaveAsync(service, () => service.SaveAsync(request, cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/huntress/check")]
     public static Task<IResult> Check(HuntressAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.CheckAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/huntress/sync")]
     public static Task<IResult> Sync(HuntressAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.SyncAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/huntress/records")]
     public static Task<IResult> Records(HuntressAdminService service, CancellationToken cancellationToken) =>
         RecordsAsync(service, HuntressAdminService.Provider, service.ListRecordsAsync, cancellationToken);
@@ -133,17 +133,17 @@ public static class HuntressEndpoints {
 
 [Transactional(typeof(IntegrationsDbContext))]
 public static class ConnectWiseEndpoints {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/connectwise")]
     public static Task<IResult> Get(ConnectWiseAdminService service, CancellationToken cancellationToken) =>
         GetAsync(service, service.GetAsync, cancellationToken);
 
-    [Authorize]
+    [Authorize(Policy = "perm:tools.read")]
     [WolverineGet("/api/integrations/connectwise/status")]
     public static Task<IResult> Status(ConnectWiseAdminService service, CancellationToken cancellationToken) =>
         StatusAsync(service, service.GetStatusAsync, cancellationToken);
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePut("/api/admin/integrations/connectwise")]
     public static Task<IResult> Save(
         SaveConnectWiseConnectionRequest request,
@@ -151,17 +151,17 @@ public static class ConnectWiseEndpoints {
         CancellationToken cancellationToken) =>
         SaveAsync(service, () => service.SaveAsync(request, cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/connectwise/check")]
     public static Task<IResult> Check(ConnectWiseAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.CheckAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/connectwise/sync")]
     public static Task<IResult> Sync(ConnectWiseAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.SyncAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/connectwise/records")]
     public static Task<IResult> Records(ConnectWiseAdminService service, CancellationToken cancellationToken) =>
         RecordsAsync(service, ConnectWiseAdminService.Provider, service.ListRecordsAsync, cancellationToken);
@@ -169,17 +169,17 @@ public static class ConnectWiseEndpoints {
 
 [Transactional(typeof(IntegrationsDbContext))]
 public static class AutotaskEndpoints {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/autotask")]
     public static Task<IResult> Get(AutotaskAdminService service, CancellationToken cancellationToken) =>
         GetAsync(service, service.GetAsync, cancellationToken);
 
-    [Authorize]
+    [Authorize(Policy = "perm:tools.read")]
     [WolverineGet("/api/integrations/autotask/status")]
     public static Task<IResult> Status(AutotaskAdminService service, CancellationToken cancellationToken) =>
         StatusAsync(service, service.GetStatusAsync, cancellationToken);
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePut("/api/admin/integrations/autotask")]
     public static Task<IResult> Save(
         SaveAutotaskConnectionRequest request,
@@ -187,17 +187,17 @@ public static class AutotaskEndpoints {
         CancellationToken cancellationToken) =>
         SaveAsync(service, () => service.SaveAsync(request, cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/autotask/check")]
     public static Task<IResult> Check(AutotaskAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.CheckAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/autotask/sync")]
     public static Task<IResult> Sync(AutotaskAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.SyncAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/autotask/records")]
     public static Task<IResult> Records(AutotaskAdminService service, CancellationToken cancellationToken) =>
         RecordsAsync(service, AutotaskAdminService.Provider, service.ListRecordsAsync, cancellationToken);
@@ -205,17 +205,17 @@ public static class AutotaskEndpoints {
 
 [Transactional(typeof(IntegrationsDbContext))]
 public static class ItGlueEndpoints {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/itglue")]
     public static Task<IResult> Get(ItGlueAdminService service, CancellationToken cancellationToken) =>
         GetAsync(service, service.GetAsync, cancellationToken);
 
-    [Authorize]
+    [Authorize(Policy = "perm:tools.read")]
     [WolverineGet("/api/integrations/itglue/status")]
     public static Task<IResult> Status(ItGlueAdminService service, CancellationToken cancellationToken) =>
         StatusAsync(service, service.GetStatusAsync, cancellationToken);
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePut("/api/admin/integrations/itglue")]
     public static Task<IResult> Save(
         SaveItGlueConnectionRequest request,
@@ -223,17 +223,17 @@ public static class ItGlueEndpoints {
         CancellationToken cancellationToken) =>
         SaveAsync(service, () => service.SaveAsync(request, cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/itglue/check")]
     public static Task<IResult> Check(ItGlueAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.CheckAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/itglue/sync")]
     public static Task<IResult> Sync(ItGlueAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.SyncAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/itglue/records")]
     public static Task<IResult> Records(ItGlueAdminService service, CancellationToken cancellationToken) =>
         RecordsAsync(service, ItGlueAdminService.Provider, service.ListRecordsAsync, cancellationToken);
@@ -241,17 +241,17 @@ public static class ItGlueEndpoints {
 
 [Transactional(typeof(IntegrationsDbContext))]
 public static class QuickBooksEndpoints {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm-any:billing.manage|integrations.manage")]
     [WolverineGet("/api/admin/integrations/quickbooks")]
     public static Task<IResult> Get(QuickBooksAdminService service, CancellationToken cancellationToken) =>
         GetAsync(service, service.GetAsync, cancellationToken);
 
-    [Authorize]
+    [Authorize(Policy = "perm-any:billing.read|tools.read|integrations.manage")]
     [WolverineGet("/api/integrations/quickbooks/status")]
     public static Task<IResult> Status(QuickBooksAdminService service, CancellationToken cancellationToken) =>
         StatusAsync(service, service.GetStatusAsync, cancellationToken);
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm-any:billing.manage|integrations.manage")]
     [WolverinePut("/api/admin/integrations/quickbooks")]
     public static Task<IResult> Save(
         SaveQuickBooksConnectionRequest request,
@@ -259,7 +259,7 @@ public static class QuickBooksEndpoints {
         CancellationToken cancellationToken) =>
         SaveAsync(service, () => service.SaveAsync(request, cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm-any:billing.manage|integrations.manage")]
     [WolverineGet("/api/admin/integrations/quickbooks/authorize")]
     public static async Task<IResult> Authorize(QuickBooksAdminService service, CancellationToken cancellationToken) {
         if (!service.HasTenantContext) {
@@ -274,7 +274,7 @@ public static class QuickBooksEndpoints {
         return Results.Redirect(url!);
     }
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm-any:billing.manage|integrations.manage")]
     [WolverineGet("/api/integrations/quickbooks/callback")]
     public static async Task<IResult> Callback(
         [FromQuery] string? code,
@@ -290,17 +290,17 @@ public static class QuickBooksEndpoints {
         return Results.Redirect(target);
     }
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm-any:billing.manage|integrations.manage")]
     [WolverinePost("/api/admin/integrations/quickbooks/check")]
     public static Task<IResult> Check(QuickBooksAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.CheckAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm-any:billing.manage|integrations.manage")]
     [WolverinePost("/api/admin/integrations/quickbooks/sync")]
     public static Task<IResult> Sync(QuickBooksAdminService service, CancellationToken cancellationToken) =>
         ResultAsync(service, () => service.SyncAsync(cancellationToken));
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm-any:billing.manage|integrations.manage")]
     [WolverineGet("/api/admin/integrations/quickbooks/records")]
     public static Task<IResult> Records(QuickBooksAdminService service, CancellationToken cancellationToken) =>
         RecordsAsync(service, QuickBooksAdminService.Provider, service.ListRecordsAsync, cancellationToken);

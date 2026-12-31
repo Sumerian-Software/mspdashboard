@@ -1,5 +1,5 @@
 @page "/admin/integrations"
-@attribute [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+@attribute [Authorize(Policy = "perm-any:billing.manage|integrations.manage")]
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar

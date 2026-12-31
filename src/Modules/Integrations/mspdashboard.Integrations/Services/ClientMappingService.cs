@@ -22,11 +22,19 @@ public sealed class ClientMappingService : IClientMapping {
 
     public bool HasTenantContext => _tenantResolver.EnsureResolved() && _tenantContext.TenantId.HasValue;
 
-    public async Task<EstateClientListDto> ListMappedClientsAsync(CancellationToken cancellationToken) {
+    public async Task<EstateClientListDto> ListMappedClientsAsync(
+        CancellationToken cancellationToken,
+        EstateClientScope? scope = null) {
         var tenantId = TenantId;
-        var clients = await _db.EstateClients
+        var query = _db.EstateClients
             .AsNoTracking()
-            .Where(c => c.TenantId == tenantId)
+            .Where(c => c.TenantId == tenantId);
+        if (scope is { AllClients: false, AllowedClientIds: not null }) {
+            var allowed = scope.AllowedClientIds;
+            query = query.Where(c => allowed.Contains(c.Id));
+        }
+
+        var clients = await query
             .OrderBy(c => c.DisplayName)
             .ToListAsync(cancellationToken);
         var sourceCounts = await _db.EstateClientSources

@@ -1,5 +1,5 @@
 @page "/tools"
-@attribute [Authorize]
+@attribute [Authorize(Policy = "perm:tools.read")]
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject EstateClientFilter Filter
@@ -43,7 +43,7 @@
             <MudTd>@SyncLabel(tool)</MudTd>
             <MudTd>
                 @if (tool.ConnectorAvailable) {
-                    <AuthorizeView Roles="TenantAdmin,PlatformAdmin" Context="auth">
+                    <AuthorizeView Policy="perm-any:billing.manage|integrations.manage" Context="auth">
                         <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@Href(tool.Provider)">Open</MudButton>
                     </AuthorizeView>
                 }

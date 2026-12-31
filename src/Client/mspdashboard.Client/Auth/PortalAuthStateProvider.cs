@@ -48,6 +48,10 @@ public sealed class PortalAuthStateProvider : AuthenticationStateProvider {
             claims.Add(new Claim(ClaimTypes.Role, role));
         }
 
+        foreach (var permission in user.Permissions) {
+            claims.Add(new Claim("permission", permission));
+        }
+
         return new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType: "mspdashboard"));
     }
 }
@@ -60,4 +64,7 @@ public sealed class AuthUserDto {
     public string? FirstName { get; set; }
     public string? LastName { get; set; }
     public List<string> Roles { get; set; } = new();
+    public List<string> Permissions { get; set; } = new();
+    public bool AllClients { get; set; } = true;
+    public List<Guid> ClientIds { get; set; } = new();
 }

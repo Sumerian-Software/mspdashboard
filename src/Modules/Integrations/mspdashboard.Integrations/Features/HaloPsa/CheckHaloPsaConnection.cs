@@ -11,7 +11,7 @@ namespace mspdashboard.Integrations.Features.HaloPsa;
 [Transactional(typeof(IntegrationsDbContext))]
 
 public static class CheckHaloPsaConnectionHandler {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/halopsa/check")]
     public static async Task<IResult> Handle(
         IHaloPsaAdminService halo,

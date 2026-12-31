@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using mspdashboard.Core.Contracts;
+using mspdashboard.Identity.Contracts;
 using mspdashboard.Identity.Entities;
 using mspdashboard.Identity.Features.Auth;
 
@@ -12,16 +13,25 @@ public sealed class PortalAuthService : IPortalAuthService {
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly ITenantLookup _tenants;
     private readonly ITenantContext _tenantContext;
+    private readonly IPermissionChecker _permissions;
+    private readonly IRbacBootstrap _rbac;
+    private readonly Identity.Data.IdentityDbContext _db;
 
     public PortalAuthService(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         ITenantLookup tenants,
-        ITenantContext tenantContext) {
+        ITenantContext tenantContext,
+        IPermissionChecker permissions,
+        IRbacBootstrap rbac,
+        Identity.Data.IdentityDbContext db) {
         _userManager = userManager;
         _signInManager = signInManager;
         _tenants = tenants;
         _tenantContext = tenantContext;
+        _permissions = permissions;
+        _rbac = rbac;
+        _db = db;
     }
 
     public async Task<AuthAttemptResult> LoginAsync(LoginRequest request, CancellationToken cancellationToken) {
@@ -52,16 +62,46 @@ public sealed class PortalAuthService : IPortalAuthService {
             return null;
         }
 
-        var roles = await _userManager.GetRolesAsync(user);
-        var subdomain = principal.FindFirstValue("tenant_subdomain");
+        if (!_tenantContext.TenantId.HasValue) {
+            var tenant = await _tenants.FindActiveByIdAsync(user.TenantId);
+            if (tenant is not null) {
+                _tenantContext.SetTenant(tenant.Id, tenant.Subdomain);
+            }
+        }
+
+        var subdomain = principal.FindFirstValue("tenant_subdomain") ?? _tenantContext.Subdomain;
+        return await BuildUserResponseAsync(user, subdomain, principal);
+    }
+
+    private async Task<AuthUserResponse> BuildUserResponseAsync(
+        ApplicationUser user,
+        string? tenantSubdomain,
+        ClaimsPrincipal? principal = null) {
+        var identityRoles = await _userManager.GetRolesAsync(user);
+        var rbacRoles = await _db.RbacUserRoleAssignments
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(a => a.UserId == user.Id && a.TenantId == user.TenantId)
+            .Select(a => a.Role!.Name)
+            .Distinct()
+            .ToListAsync();
+        var roles = identityRoles.Concat(rbacRoles).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        var claimsPrincipal = principal ?? new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())
+        ], "rbac"));
+        var access = await _permissions.GetEffectiveAccessAsync(claimsPrincipal);
         return new AuthUserResponse(
             user.Id,
             user.Email ?? string.Empty,
             user.TenantId,
-            subdomain,
+            tenantSubdomain,
             user.FirstName,
             user.LastName,
-            roles.ToList());
+            roles,
+            access.Permissions,
+            access.AllClients,
+            access.ClientIds);
     }
 
     private async Task<(AuthAttemptResult Result, ApplicationUser? User, string? TenantSubdomain)>
@@ -116,15 +156,13 @@ public sealed class PortalAuthService : IPortalAuthService {
             return Fail();
         }
 
-        var roles = await _userManager.GetRolesAsync(user);
-        var response = new AuthUserResponse(
-            user.Id,
-            user.Email ?? email,
-            user.TenantId,
-            tenantSubdomain,
-            user.FirstName,
-            user.LastName,
-            roles.ToList());
+        await _rbac.EnsureTenantAsync(user.TenantId, cancellationToken);
+        await _rbac.MigrateTenantUsersAsync(user.TenantId, cancellationToken);
+        if (!await _rbac.HasAnyAssignmentAsync(user.TenantId, user.Id, cancellationToken)) {
+            return Fail();
+        }
+
+        var response = await BuildUserResponseAsync(user, tenantSubdomain);
         return (new AuthAttemptResult(true, false, false, null, response), user, tenantSubdomain);
     }
 

@@ -7,7 +7,9 @@ namespace mspdashboard.Integrations.Contracts;
 public interface IClientMapping {
     bool HasTenantContext { get; }
 
-    Task<EstateClientListDto> ListMappedClientsAsync(CancellationToken cancellationToken);
+    Task<EstateClientListDto> ListMappedClientsAsync(
+        CancellationToken cancellationToken,
+        EstateClientScope? scope = null);
 
     Task<EstateClientMappingBoardDto> GetBoardAsync(CancellationToken cancellationToken);
 

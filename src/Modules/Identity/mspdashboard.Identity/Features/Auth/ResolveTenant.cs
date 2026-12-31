@@ -18,6 +18,7 @@ public static class ResolveTenantHandler {
         ResolveTenantRequest request,
         ITenantLookup tenants,
         IdentityDbContext db,
+        ITenantContext tenantContext,
         CancellationToken cancellationToken) {
         var subdomain = request.Subdomain?.Trim().ToLowerInvariant();
         string? emailDomain = null;
@@ -52,6 +53,7 @@ public static class ResolveTenantHandler {
             }
         }
 
+        tenantContext.SetTenant(tenant.Id, tenant.Subdomain);
         var providers = await db.TenantSsoProviders.AsNoTracking()
             .Where(p => p.TenantId == tenant.Id && p.IsEnabled)
             .OrderBy(p => p.DisplayName)

@@ -1,5 +1,5 @@
 @page "/admin/integrations/halopsa"
-@attribute [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+@attribute [Authorize(Policy = "perm:integrations.manage")]
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject ISnackbar Snackbar

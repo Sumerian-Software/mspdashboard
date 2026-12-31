@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.AspNetCore.Authorization;
+using mspdashboard.Identity.Authorization;
 using mspdashboard.Identity.Contracts;
 using mspdashboard.Identity.Data;
 using mspdashboard.Identity.Entities;
@@ -26,11 +28,19 @@ public static class IdentityServiceCollectionExtensions {
         services.AddScoped<ITenantContextAccessor, TenantContextAccessor>();
         services.AddScoped<ISsoProviderRuntime, SsoProviderRuntime>();
         services.AddScoped<IApiKeyAuthenticator, ApiKeyAuthenticator>();
+        services.AddScoped<IPermissionChecker, PermissionChecker>();
+        services.AddScoped<IRbacBootstrap, RbacBootstrap>();
+        services.AddScoped<IRbacAdminService, RbacAdminService>();
+        services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, AnyPermissionAuthorizationHandler>();
         services.AddOptions<SetupOptions>().BindConfiguration(SetupOptions.SectionName);
 
         var connectionString = configuration.GetConnectionString("DefaultConnection");
         services.AddDbContext<IdentityDbContext>(options => {
-            options.UseNpgsql(connectionString);
+            options.UseNpgsql(connectionString, npgsql => {
+                npgsql.MigrationsAssembly(typeof(IdentityDbContext).Assembly.GetName().Name);
+                npgsql.MigrationsHistoryTable("__EFMigrationsHistoryIdentity");
+            });
         }, optionsLifetime: ServiceLifetime.Singleton);
 
         services

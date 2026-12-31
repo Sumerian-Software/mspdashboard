@@ -3,9 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using mspdashboard.Core.Contracts;
 using mspdashboard.Core.Data;
 using mspdashboard.Core.Entities;
+using mspdashboard.Core.Infrastructure;
 using mspdashboard.Identity;
+using mspdashboard.Identity.Contracts;
 using mspdashboard.Identity.Entities;
-using Wolverine;
+using mspdashboard.Shared;
 
 namespace mspdashboard.Host.Infrastructure;
 
@@ -20,7 +22,9 @@ public static class DevDataSeeder {
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+        var tenants = scope.ServiceProvider.GetRequiredService<TenantWriter>();
+        var rbac = scope.ServiceProvider.GetRequiredService<IRbacBootstrap>();
+        var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
 
         foreach (var role in new[] { AppRoles.TenantAdmin, AppRoles.PlatformAdmin }) {
             if (!await roleManager.RoleExistsAsync(role)) {
@@ -34,12 +38,13 @@ public static class DevDataSeeder {
 
         var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Subdomain == DemoSubdomain);
         if (tenant is null) {
-            var created = await bus.InvokeAsync<CreateTenantResult>(new CreateTenantMessage(
+            // Seed runs before the host starts, so Wolverine cannot handle CreateTenantMessage yet.
+            var created = await tenants.CreateAsync(new CreateTenantMessage(
                 DemoSubdomain,
                 "Demo MSP",
                 AdminEmail,
                 null,
-                DemoEmailDomain));
+                DemoEmailDomain), CancellationToken.None);
             if (!created.Succeeded || created.Tenant is null) {
                 throw new InvalidOperationException(created.Error ?? "Failed to seed demo tenant.");
             }
@@ -47,6 +52,8 @@ public static class DevDataSeeder {
             tenant = await db.Tenants.FirstAsync(t => t.Id == created.Tenant.TenantId);
             logger.LogInformation("Seeded demo tenant {Subdomain}", DemoSubdomain);
         }
+
+        tenantContext.SetTenant(tenant.Id, tenant.Subdomain);
 
         var domain = await db.TenantEmailDomains.FirstOrDefaultAsync(d => d.Domain == DemoEmailDomain);
         if (domain is null) {
@@ -81,5 +88,8 @@ public static class DevDataSeeder {
             await userManager.AddToRoleAsync(admin, AppRoles.TenantAdmin);
             logger.LogInformation("Seeded demo admin {Email}", AdminEmail);
         }
+
+        await rbac.EnsureTenantAsync(tenant.Id);
+        await rbac.AssignSystemRoleAsync(tenant.Id, admin.Id, DefaultRoles.Owner);
     }
 }

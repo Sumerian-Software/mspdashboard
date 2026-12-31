@@ -9,7 +9,7 @@ namespace mspdashboard.Integrations.Features.HaloPsa;
 [Transactional(typeof(IntegrationsDbContext))]
 
 public static class GetHaloPsaStatusHandler {
-    [Authorize]
+    [Authorize(Policy = "perm-any:tools.read|integrations.manage")]
     [WolverineGet("/api/integrations/halopsa/status")]
     public static async Task<IResult> Handle(
         IHaloPsaAdminService halo,

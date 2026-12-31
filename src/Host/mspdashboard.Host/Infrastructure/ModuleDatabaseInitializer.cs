@@ -28,6 +28,7 @@ public static class ModuleDatabaseInitializer {
     private static async Task<bool> IdentityTablesExistAsync(IdentityDbContext identity) {
         try {
             _ = await identity.TenantSsoProviders.IgnoreQueryFilters().AnyAsync();
+            _ = await identity.RbacRoles.IgnoreQueryFilters().AnyAsync();
             return true;
         } catch (Exception) {
             return false;

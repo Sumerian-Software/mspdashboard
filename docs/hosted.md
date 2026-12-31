@@ -33,7 +33,7 @@ Self-host Production keeps `AllowedHosts` as `*` and leaves forwarded headers of
 
 - Liveness: `GET /api/health`
 - Readiness: `GET /api/health/ready` returns 503 when PostgreSQL cannot be reached
-- On startup the host applies Core and Integrations EF Core migrations. A migration failure stops Production startup.
+- On startup the host applies Core, Identity, and Integrations EF Core migrations, then seeds RBAC roles and maps existing users. A migration failure stops Production startup.
 
 ## Docker on a host
 
