@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using mspdashboard.Identity;
+using mspdashboard.Identity.Authorization;
 using mspdashboard.Identity.Security;
 using mspdashboard.Identity.Services;
 
@@ -135,6 +136,7 @@ public static class DashboardAuthenticationExtensions {
             options.AddPolicy(AuthorizationPolicies.TenantAdmin, policy => {
                 policy.RequireRole(AuthorizationPolicies.TenantAdmin, AuthorizationPolicies.PlatformAdmin);
             });
+            options.AddPermissionPolicies();
         });
 
         return builder;

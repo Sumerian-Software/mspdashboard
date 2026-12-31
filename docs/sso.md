@@ -4,7 +4,7 @@ Each tenant can configure one or more OpenID Connect providers (Microsoft Entra 
 
 ## Admin: add, switch, edit, disable, delete
 
-Tenant admins (and platform admins) manage providers in the portal at **SSO providers** (`/admin/sso`), or via the API:
+Users with `sso.manage` (Owner and Admin by default) manage providers in the portal at **SSO providers** (`/admin/sso`), or via the API:
 
 | Action | Method | Path |
 |--------|--------|------|
@@ -14,7 +14,7 @@ Tenant admins (and platform admins) manage providers in the portal at **SSO prov
 | Update (including enable/disable) | `PUT` | `/api/admin/sso-providers/{id}` |
 | Delete | `DELETE` | `/api/admin/sso-providers/{id}` |
 
-Requests require an authenticated tenant admin cookie (or platform admin) and a resolved tenant context (`X-Tenant-Subdomain` / host subdomain).
+Requests require an authenticated cookie, bearer token, or API key whose user has `sso.manage`, and a resolved tenant context (`X-Tenant-Subdomain` / host subdomain).
 
 **Switching providers:** enable the provider users should see (`IsEnabled: true`) and disable the others (`IsEnabled: false`). Resolve-tenant and the login page only list enabled providers. Disabling or deleting a provider immediately refuses new challenges and clears the in-memory OIDC scheme so the next challenge (if re-enabled) reloads fresh options—no host restart.
 

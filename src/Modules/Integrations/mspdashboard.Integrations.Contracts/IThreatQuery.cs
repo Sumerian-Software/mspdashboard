@@ -7,5 +7,5 @@ namespace mspdashboard.Integrations.Contracts;
 public interface IThreatQuery {
     bool HasTenantContext { get; }
 
-    Task<EstateThreatListDto> GetThreatsAsync(Guid? clientId, CancellationToken cancellationToken);
+    Task<EstateThreatListDto> GetThreatsAsync(Guid? clientId, EstateClientScope scope, CancellationToken cancellationToken);
 }

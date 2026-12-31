@@ -12,7 +12,7 @@ namespace mspdashboard.Integrations.Features.HaloPsa;
 [Transactional(typeof(IntegrationsDbContext))]
 
 public static class SyncHaloPsaConnectionHandler {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverinePost("/api/admin/integrations/halopsa/sync")]
     public static async Task<IResult> Handle(
         IHaloPsaAdminService halo,
@@ -32,7 +32,7 @@ public static class SyncHaloPsaConnectionHandler {
 
 [Transactional(typeof(IntegrationsDbContext))]
 public static class ListHaloPsaRecordsHandler {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:integrations.manage")]
     [WolverineGet("/api/admin/integrations/halopsa/records")]
     public static async Task<IResult> Handle(
         IHaloPsaAdminService halo,

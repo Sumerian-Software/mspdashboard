@@ -9,7 +9,7 @@ namespace mspdashboard.Identity.Features.Sso;
 [Transactional(typeof(IdentityDbContext))]
 
 public static class DeleteSsoProviderHandler {
-    [Authorize(Roles = AppRoles.TenantAdmin + "," + AppRoles.PlatformAdmin)]
+    [Authorize(Policy = "perm:sso.manage")]
     [WolverineDelete("/api/admin/sso-providers/{id:guid}")]
     public static async Task<IResult> Handle(
         Guid id,

@@ -1,0 +1,164 @@
+@page "/admin/roles"
+@attribute [Authorize(Policy = "perm:roles.manage")]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<PageTitle>Roles</PageTitle>
+
+<MudText Typo="Typo.h4" GutterBottom="true">Roles</MudText>
+<MudText Class="mb-4">Permissions are grouped into roles. Owner stays locked. Other system roles can be tuned. Custom roles can be created from the catalog.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else {
+    <MudTable Items="_roles" Hover="true" Dense="true" Class="mb-6">
+        <HeaderContent>
+            <MudTh>Name</MudTh>
+            <MudTh>Type</MudTh>
+            <MudTh>Permissions</MudTh>
+            <MudTh>Assigned</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.Name</MudTd>
+            <MudTd>@(context.IsSystem ? "System" : "Custom")</MudTd>
+            <MudTd>@context.Permissions.Count</MudTd>
+            <MudTd>@context.AssignmentCount</MudTd>
+            <MudTd>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => BeginEdit(context))"
+                           Disabled="@(context.SystemKey == "owner")">Edit</MudButton>
+                @if (!context.IsSystem) {
+                    <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="@(() => DeleteAsync(context.Id))">Delete</MudButton>
+                }
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+
+    <MudText Typo="Typo.h6" Class="mb-3">@(_editingId is null ? "Add custom role" : "Edit role")</MudText>
+    <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" Class="mb-3" Disabled="_editingSystem" />
+    <MudTextField @bind-Value="_description" Label="Description" Variant="Variant.Outlined" Class="mb-3" />
+    <MudText Typo="Typo.subtitle2" Class="mb-2">Permissions</MudText>
+    @foreach (var permission in _catalog) {
+        <MudCheckBox T="bool" Value="@_selected.Contains(permission.Key)"
+                     ValueChanged="@(value => Toggle(permission.Key, value))"
+                     Label="@($"{permission.DisplayName} ({permission.Key})")"
+                     Class="mb-1" />
+        <MudText Typo="Typo.caption" Class="mb-2 mud-text-secondary">@permission.Description</MudText>
+    }
+    <MudStack Row="true" Class="mt-3">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_saving">Save role</MudButton>
+        @if (_editingId is not null) {
+            <MudButton Variant="Variant.Text" OnClick="ResetForm">Cancel</MudButton>
+        }
+    </MudStack>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _saving;
+    private Guid? _editingId;
+    private bool _editingSystem;
+    private string _name = string.Empty;
+    private string _description = string.Empty;
+    private HashSet<string> _selected = new(StringComparer.Ordinal);
+    private List<RoleDto> _roles = [];
+    private List<PermissionDto> _catalog = [];
+
+    protected override async Task OnInitializedAsync() {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync() {
+        _loading = true;
+        try {
+            _roles = await Http.GetFromJsonAsync<List<RoleDto>>("api/admin/roles") ?? [];
+            _catalog = await Http.GetFromJsonAsync<List<PermissionDto>>("api/admin/permissions") ?? [];
+        } catch {
+            Snackbar.Add("Could not load roles.", Severity.Error);
+        } finally {
+            _loading = false;
+        }
+    }
+
+    private void BeginEdit(RoleDto role) {
+        _editingId = role.Id;
+        _editingSystem = role.IsSystem;
+        _name = role.Name;
+        _description = role.Description ?? string.Empty;
+        _selected = role.Permissions.ToHashSet(StringComparer.Ordinal);
+    }
+
+    private void ResetForm() {
+        _editingId = null;
+        _editingSystem = false;
+        _name = string.Empty;
+        _description = string.Empty;
+        _selected = new HashSet<string>(StringComparer.Ordinal);
+    }
+
+    private void Toggle(string key, bool selected) {
+        if (selected) {
+            _selected.Add(key);
+        } else {
+            _selected.Remove(key);
+        }
+    }
+
+    private async Task SaveAsync() {
+        _saving = true;
+        try {
+            HttpResponseMessage response;
+            if (_editingId is null) {
+                response = await Http.PostAsJsonAsync("api/admin/roles", new {
+                    name = _name,
+                    description = _description,
+                    permissions = _selected.ToList()
+                });
+            } else {
+                response = await Http.PutAsJsonAsync($"api/admin/roles/{_editingId}", new {
+                    name = _name,
+                    description = _description,
+                    permissions = _selected.ToList()
+                });
+            }
+
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not save the role."), Severity.Error);
+                return;
+            }
+
+            Snackbar.Add("Role saved.", Severity.Success);
+            ResetForm();
+            await ReloadAsync();
+        } finally {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(Guid id) {
+        var response = await Http.DeleteAsync($"api/admin/roles/{id}");
+        if (!response.IsSuccessStatusCode) {
+            Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not delete the role."), Severity.Error);
+            return;
+        }
+
+        await ReloadAsync();
+    }
+
+    private sealed class RoleDto {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public bool IsSystem { get; set; }
+        public string? SystemKey { get; set; }
+        public List<string> Permissions { get; set; } = [];
+        public int AssignmentCount { get; set; }
+    }
+
+    private sealed class PermissionDto {
+        public string Key { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+    }
+}

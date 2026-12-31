@@ -30,7 +30,10 @@ public sealed record AuthUserResponse(
     string? TenantSubdomain,
     string? FirstName,
     string? LastName,
-    IReadOnlyList<string> Roles);
+    IReadOnlyList<string> Roles,
+    IReadOnlyList<string> Permissions,
+    bool AllClients,
+    IReadOnlyList<Guid> ClientIds);
 
 public sealed record LoginResponse(AuthUserResponse User);
 

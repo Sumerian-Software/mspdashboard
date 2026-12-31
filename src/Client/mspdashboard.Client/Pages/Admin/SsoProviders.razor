@@ -1,5 +1,5 @@
 @page "/admin/sso"
-@attribute [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+@attribute [Authorize(Policy = "perm:sso.manage")]
 @using System.Net.Http.Json
 @using mspdashboard.Shared
 @inject HttpClient Http

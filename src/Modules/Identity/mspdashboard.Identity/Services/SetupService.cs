@@ -3,10 +3,12 @@ using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using mspdashboard.Core.Contracts;
+using mspdashboard.Identity.Contracts;
 using mspdashboard.Identity.Entities;
 using mspdashboard.Identity.Features.Auth;
 using mspdashboard.Identity.Features.Setup;
 using mspdashboard.Identity.Infrastructure;
+using mspdashboard.Shared;
 using Wolverine;
 
 namespace mspdashboard.Identity.Services;
@@ -24,6 +26,8 @@ public sealed class SetupService : ISetupService {
     private readonly ITenantLookup _tenants;
     private readonly ITenantContext _tenantContext;
     private readonly IMessageBus _bus;
+    private readonly IRbacBootstrap _rbac;
+    private readonly IPermissionChecker _permissions;
     private readonly SetupOptions _options;
 
     public SetupService(
@@ -33,6 +37,8 @@ public sealed class SetupService : ISetupService {
         ITenantLookup tenants,
         ITenantContext tenantContext,
         IMessageBus bus,
+        IRbacBootstrap rbac,
+        IPermissionChecker permissions,
         IOptions<SetupOptions> options) {
         _userManager = userManager;
         _roleManager = roleManager;
@@ -40,6 +46,8 @@ public sealed class SetupService : ISetupService {
         _tenants = tenants;
         _tenantContext = tenantContext;
         _bus = bus;
+        _rbac = rbac;
+        _permissions = permissions;
         _options = options.Value;
     }
 
@@ -106,6 +114,7 @@ public sealed class SetupService : ISetupService {
         var tenant = createdTenant.Tenant;
         _tenantContext.SetTenant(tenant.TenantId, tenant.Subdomain);
         await EnsureRolesAsync();
+        await _rbac.EnsureTenantAsync(tenant.TenantId, cancellationToken);
 
         var user = new ApplicationUser {
             Id = Guid.NewGuid(),
@@ -120,11 +129,12 @@ public sealed class SetupService : ISetupService {
             throw new InvalidOperationException(JoinErrors(created.Errors));
         }
 
-        var roleResult = await _userManager.AddToRoleAsync(user, AppRoles.TenantAdmin);
-        if (!roleResult.Succeeded) {
-            throw new InvalidOperationException(JoinErrors(roleResult.Errors));
-        }
+        await _rbac.AssignSystemRoleAsync(tenant.TenantId, user.Id, DefaultRoles.Owner, cancellationToken);
 
+        var principal = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity([
+            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, user.Id.ToString())
+        ], "setup"));
+        var access = await _permissions.GetEffectiveAccessAsync(principal, cancellationToken);
         var response = new AuthUserResponse(
             user.Id,
             user.Email ?? email,
@@ -132,7 +142,10 @@ public sealed class SetupService : ISetupService {
             tenant.Subdomain,
             user.FirstName,
             user.LastName,
-            new List<string> { AppRoles.TenantAdmin });
+            new List<string> { "Owner" },
+            access.Permissions,
+            access.AllClients,
+            access.ClientIds);
 
         await _signInManager.SignInWithClaimsAsync(user, isPersistent: true, new List<Claim> {
             new("tenant_id", user.TenantId.ToString()),

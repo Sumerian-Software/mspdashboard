@@ -11,15 +11,12 @@ public static class TenantClaimMatching {
     public const string TenantSubdomainClaimType = "tenant_subdomain";
 
     /// <summary>
-    /// PlatformAdmin and principals with no tenant claims are exempt from tenant-match checks.
-    /// Anonymous callers are also treated as exempt (no mismatch enforcement).
+    /// Anonymous callers and principals with no tenant claims skip mismatch enforcement.
+    /// PlatformAdmin is not exempt: a platform operator who is signed in to a tenant
+    /// must still match that tenant. Cross-tenant data access is not granted.
     /// </summary>
     public static bool IsExempt(ClaimsPrincipal? principal) {
         if (principal?.Identity?.IsAuthenticated != true) {
-            return true;
-        }
-
-        if (principal.IsInRole(AppRoles.PlatformAdmin)) {
             return true;
         }
 

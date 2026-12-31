@@ -44,7 +44,7 @@ public class IntegrationsDbContext : DbContext {
             entity.Property(e => e.LastSyncCountsJson).HasMaxLength(2000);
             entity.HasIndex(e => e.TenantId).IsUnique();
             entity.HasQueryFilter(e =>
-                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
         });
 
         ConfigureVendor<NinjaOneConnection>(modelBuilder, "NinjaOneConnections", entity => {
@@ -101,7 +101,7 @@ public class IntegrationsDbContext : DbContext {
             entity.Property(e => e.PayloadJson).IsRequired();
             entity.HasIndex(e => new { e.TenantId, e.Provider, e.ResourceType, e.ExternalId }).IsUnique();
             entity.HasQueryFilter(e =>
-                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<EstateClient>(entity => {
@@ -110,7 +110,7 @@ public class IntegrationsDbContext : DbContext {
             entity.Property(e => e.DisplayName).HasMaxLength(300).IsRequired();
             entity.HasIndex(e => new { e.TenantId, e.DisplayName });
             entity.HasQueryFilter(e =>
-                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<ClientGraphConnection>(entity => {
@@ -129,7 +129,7 @@ public class IntegrationsDbContext : DbContext {
             entity.HasIndex(e => new { e.TenantId, e.DirectoryTenantId }).IsUnique();
             entity.HasIndex(e => e.EstateClientId);
             entity.HasQueryFilter(e =>
-                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<EstateClientSource>(entity => {
@@ -142,7 +142,7 @@ public class IntegrationsDbContext : DbContext {
             entity.HasIndex(e => new { e.TenantId, e.Provider, e.ResourceType, e.ExternalId }).IsUnique();
             entity.HasIndex(e => e.ClientId);
             entity.HasQueryFilter(e =>
-                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
         });
     }
 
@@ -172,7 +172,7 @@ public class IntegrationsDbContext : DbContext {
             entity.Property(e => e.LastSyncCountsJson).HasMaxLength(2000);
             entity.HasIndex(e => e.TenantId).IsUnique();
             entity.HasQueryFilter(e =>
-                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
             extra(entity);
         });
     }

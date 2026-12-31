@@ -10,7 +10,7 @@ namespace mspdashboard.Integrations.Features.Estate;
 
 [Transactional(typeof(IntegrationsDbContext))]
 public static class ClientGraphEndpoints {
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:clients.manage")]
     [WolverineGet("/api/admin/clients/microsoft")]
     public static async Task<IResult> List(IClientGraphConnections connections, CancellationToken cancellationToken) {
         if (!connections.HasTenantContext) {
@@ -20,7 +20,7 @@ public static class ClientGraphEndpoints {
         return Results.Ok(await connections.ListAsync(cancellationToken));
     }
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:clients.manage")]
     [WolverinePut("/api/admin/clients/microsoft")]
     public static async Task<IResult> Save(
         SaveClientGraphConnectionRequest request,
@@ -38,7 +38,7 @@ public static class ClientGraphEndpoints {
         return Results.Ok(connection);
     }
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:clients.manage")]
     [WolverinePost("/api/admin/clients/microsoft/{connectionId}/check")]
     public static async Task<IResult> Check(
         Guid connectionId,
@@ -56,7 +56,7 @@ public static class ClientGraphEndpoints {
         return Results.Ok(result);
     }
 
-    [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+    [Authorize(Policy = "perm:clients.manage")]
     [WolverinePost("/api/admin/clients/microsoft/{connectionId}/sync")]
     public static async Task<IResult> Sync(
         Guid connectionId,

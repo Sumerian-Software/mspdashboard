@@ -26,9 +26,12 @@ public sealed class EstateQueryService : IEstateQuery {
 
     public bool HasTenantContext => _tenantResolver.EnsureResolved() && _tenantContext.TenantId.HasValue;
 
-    public async Task<EstateOverviewDto> GetOverviewAsync(Guid? clientId, CancellationToken cancellationToken) {
-        var tools = await GetToolsAsync(clientId, cancellationToken);
-        var records = await LoadScopedRecordsAsync(clientId, cancellationToken);
+    public async Task<EstateOverviewDto> GetOverviewAsync(
+        Guid? clientId,
+        EstateClientScope scope,
+        CancellationToken cancellationToken) {
+        var tools = await GetToolsAsync(clientId, scope, cancellationToken);
+        var records = await LoadScopedRecordsAsync(clientId, scope, cancellationToken);
 
         var inventory = records.Count(r => EstateClassification.InventoryTypes.Contains(r.ResourceType));
         var people = records.Count(r => EstateClassification.PeopleTypes.Contains(r.ResourceType));
@@ -50,7 +53,10 @@ public sealed class EstateQueryService : IEstateQuery {
             gaps.HasSyncedDevices);
     }
 
-    public async Task<EstateToolListDto> GetToolsAsync(Guid? clientId, CancellationToken cancellationToken) {
+    public async Task<EstateToolListDto> GetToolsAsync(
+        Guid? clientId,
+        EstateClientScope scope,
+        CancellationToken cancellationToken) {
         var catalog = await _catalog.GetAsync(cancellationToken);
         var tools = catalog.Integrations.Select(item => new EstateToolDto(
             item.Provider,
@@ -67,14 +73,14 @@ public sealed class EstateQueryService : IEstateQuery {
             EstateClassification.StoresSnapshots(item.Provider),
             item.ConnectorAvailable)).ToList();
 
-        var graphTools = await LoadClientGraphToolsAsync(clientId, cancellationToken);
+        var graphTools = await LoadClientGraphToolsAsync(clientId, scope, cancellationToken);
         tools.AddRange(graphTools);
 
-        if (clientId is null) {
+        if (clientId is null && (scope.AllClients || scope.AllowedClientIds is null)) {
             return new EstateToolListDto(tools);
         }
 
-        var records = await LoadScopedRecordsAsync(clientId, cancellationToken);
+        var records = await LoadScopedRecordsAsync(clientId, scope, cancellationToken);
         var providers = records.Select(r => r.Provider).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var graph in graphTools) {
             providers.Add(graph.Provider);
@@ -83,17 +89,24 @@ public sealed class EstateQueryService : IEstateQuery {
         return new EstateToolListDto(tools.Where(t => providers.Contains(t.Provider)).ToList());
     }
 
-    public Task<EstateRecordListDto> GetInventoryAsync(Guid? clientId, CancellationToken cancellationToken) =>
-        ListByTypesAsync(EstateClassification.InventoryTypes, clientId, cancellationToken);
+    public Task<EstateRecordListDto> GetInventoryAsync(
+        Guid? clientId,
+        EstateClientScope scope,
+        CancellationToken cancellationToken) =>
+        ListByTypesAsync(EstateClassification.InventoryTypes, clientId, scope, cancellationToken);
 
-    public Task<EstateRecordListDto> GetPeopleAsync(Guid? clientId, CancellationToken cancellationToken) =>
-        ListByTypesAsync(EstateClassification.PeopleTypes, clientId, cancellationToken);
+    public Task<EstateRecordListDto> GetPeopleAsync(
+        Guid? clientId,
+        EstateClientScope scope,
+        CancellationToken cancellationToken) =>
+        ListByTypesAsync(EstateClassification.PeopleTypes, clientId, scope, cancellationToken);
 
     private async Task<EstateRecordListDto> ListByTypesAsync(
         HashSet<string> types,
         Guid? clientId,
+        EstateClientScope scope,
         CancellationToken cancellationToken) {
-        var records = await LoadScopedRecordsAsync(clientId, cancellationToken);
+        var records = await LoadScopedRecordsAsync(clientId, scope, cancellationToken);
         var filtered = records
             .Where(r => types.Contains(r.ResourceType))
             .Select(ToDto)
@@ -103,47 +116,22 @@ public sealed class EstateQueryService : IEstateQuery {
 
     private async Task<List<SyncedRecord>> LoadScopedRecordsAsync(
         Guid? clientId,
+        EstateClientScope scope,
         CancellationToken cancellationToken) {
         var records = await LoadRecordsAsync(cancellationToken);
-        if (clientId is null) {
-            return records;
-        }
-
-        var tenantId = _tenantContext.TenantId!.Value;
-        var clientExists = await _db.EstateClients
-            .AsNoTracking()
-            .AnyAsync(c => c.TenantId == tenantId && c.Id == clientId, cancellationToken);
-        if (!clientExists) {
-            return [];
-        }
-
-        var sources = await _db.EstateClientSources
-            .AsNoTracking()
-            .Where(s => s.TenantId == tenantId && s.ClientId == clientId)
-            .ToListAsync(cancellationToken);
-        var keys = sources
-            .Select(s => SourceKey(s.Provider, s.ExternalId))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var graphProviders = await _db.ClientGraphConnections
-            .AsNoTracking()
-            .Where(c => c.TenantId == tenantId && c.EstateClientId == clientId)
-            .Select(c => c.Id)
-            .ToListAsync(cancellationToken);
-        var graphKeys = graphProviders
-            .Select(EstateClassification.ClientGraphProvider)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        return records.Where(r => BelongsToClient(r, keys, graphKeys)).ToList();
+        return await EstateScope.FilterRecordsAsync(
+            _db, _tenantContext.TenantId!.Value, records, clientId, scope, cancellationToken);
     }
 
     private async Task<List<EstateToolDto>> LoadClientGraphToolsAsync(
         Guid? clientId,
+        EstateClientScope scope,
         CancellationToken cancellationToken) {
         var tenantId = _tenantContext.TenantId!.Value;
-        var query = _db.ClientGraphConnections.AsNoTracking().Where(c => c.TenantId == tenantId);
-        if (clientId is not null) {
-            query = query.Where(c => c.EstateClientId == clientId);
-        }
+        var query = EstateScope.FilterGraphs(
+            _db.ClientGraphConnections.AsNoTracking().Where(c => c.TenantId == tenantId),
+            clientId,
+            scope);
 
         var connections = await query.OrderBy(c => c.DirectoryTenantId).ToListAsync(cancellationToken);
         return connections.Select(c => new EstateToolDto(
@@ -162,8 +150,11 @@ public sealed class EstateQueryService : IEstateQuery {
             true)).ToList();
     }
 
-    public async Task<EstateGapListDto> GetGapsAsync(Guid? clientId, CancellationToken cancellationToken) {
-        var records = await LoadScopedRecordsAsync(clientId, cancellationToken);
+    public async Task<EstateGapListDto> GetGapsAsync(
+        Guid? clientId,
+        EstateClientScope scope,
+        CancellationToken cancellationToken) {
+        var records = await LoadScopedRecordsAsync(clientId, scope, cancellationToken);
         return EstateDeviceMatcher.Build(records);
     }
 
@@ -177,18 +168,6 @@ public sealed class EstateQueryService : IEstateQuery {
             .ThenBy(r => r.DisplayName)
             .ToListAsync(cancellationToken);
     }
-
-    private static bool BelongsToClient(SyncedRecord record, HashSet<string> keys, HashSet<string> graphProviders) {
-        if (graphProviders.Contains(record.Provider)) {
-            return true;
-        }
-
-        var clientExternalId = EstateClientLink.AssociatedClientExternalId(record);
-        return clientExternalId is not null && keys.Contains(SourceKey(record.Provider, clientExternalId));
-    }
-
-    private static string SourceKey(string provider, string externalId) =>
-        $"{provider}:{externalId}";
 
     private static EstateRecordDto ToDto(SyncedRecord record) =>
         new(

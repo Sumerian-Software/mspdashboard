@@ -16,6 +16,10 @@ public class IdentityDbContext : IdentityDbContext<ApplicationUser, IdentityRole
 
     public DbSet<TenantSsoProvider> TenantSsoProviders => Set<TenantSsoProvider>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<RbacRole> RbacRoles => Set<RbacRole>();
+    public DbSet<RbacRolePermission> RbacRolePermissions => Set<RbacRolePermission>();
+    public DbSet<RbacUserRoleAssignment> RbacUserRoleAssignments => Set<RbacUserRoleAssignment>();
+    public DbSet<RbacAuditEvent> RbacAuditEvents => Set<RbacAuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
         base.OnModelCreating(modelBuilder);
@@ -30,7 +34,7 @@ public class IdentityDbContext : IdentityDbContext<ApplicationUser, IdentityRole
             entity.HasIndex(e => new { e.TenantId, e.DisplayName });
             entity.ToTable("TenantSsoProviders");
             entity.HasQueryFilter(e =>
-                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<ApiKey>(entity => {
@@ -46,15 +50,77 @@ public class IdentityDbContext : IdentityDbContext<ApplicationUser, IdentityRole
                 .HasForeignKey(e => e.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasQueryFilter(e =>
-                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
         });
 
         modelBuilder.Entity<ApplicationUser>(entity => {
             entity.Property(e => e.FirstName).HasMaxLength(100);
             entity.Property(e => e.LastName).HasMaxLength(100);
             entity.HasIndex(e => new { e.TenantId, e.NormalizedEmail });
+            // Cookie and JWT authentication load the user before claim-tenant resolution.
+            // Keep this filter fail-open when tenant context is missing so Identity can
+            // validate the session. Authenticated data APIs still fail closed without a tenant.
             entity.HasQueryFilter(u =>
                 !_tenantContext.TenantId.HasValue || u.TenantId == _tenantContext.TenantId);
+        });
+
+        modelBuilder.Entity<RbacRole>(entity => {
+            entity.ToTable("RbacRoles");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).HasMaxLength(100).IsRequired();
+            entity.Property(e => e.Description).HasMaxLength(400);
+            entity.Property(e => e.SystemKey).HasMaxLength(40);
+            entity.HasIndex(e => new { e.TenantId, e.Name }).IsUnique();
+            entity.HasIndex(e => new { e.TenantId, e.SystemKey })
+                .IsUnique()
+                .HasFilter("\"SystemKey\" IS NOT NULL");
+            entity.HasQueryFilter(e =>
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
+        });
+
+        modelBuilder.Entity<RbacRolePermission>(entity => {
+            entity.ToTable("RbacRolePermissions");
+            entity.HasKey(e => new { e.RoleId, e.Permission });
+            entity.Property(e => e.Permission).HasMaxLength(80).IsRequired();
+            entity.HasOne(e => e.Role)
+                .WithMany(r => r.Permissions)
+                .HasForeignKey(e => e.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasQueryFilter(e =>
+                _tenantContext.TenantId.HasValue &&
+                e.Role!.TenantId == _tenantContext.TenantId);
+        });
+
+        modelBuilder.Entity<RbacUserRoleAssignment>(entity => {
+            entity.ToTable("RbacUserRoleAssignments");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.TenantId, e.UserId });
+            entity.HasIndex(e => new { e.UserId, e.RoleId, e.ClientId }).IsUnique();
+            entity.HasIndex(e => new { e.UserId, e.RoleId })
+                .IsUnique()
+                .HasFilter("\"ClientId\" IS NULL");
+            entity.HasOne(e => e.Role)
+                .WithMany(r => r.Assignments)
+                .HasForeignKey(e => e.RoleId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasQueryFilter(e =>
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
+        });
+
+        modelBuilder.Entity<RbacAuditEvent>(entity => {
+            entity.ToTable("RbacAuditEvents");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ActorEmail).HasMaxLength(256);
+            entity.Property(e => e.Action).HasMaxLength(80).IsRequired();
+            entity.Property(e => e.TargetType).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.Detail).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(e => new { e.TenantId, e.CreatedAt });
+            entity.HasQueryFilter(e =>
+                _tenantContext.TenantId.HasValue && e.TenantId == _tenantContext.TenantId);
         });
     }
 
