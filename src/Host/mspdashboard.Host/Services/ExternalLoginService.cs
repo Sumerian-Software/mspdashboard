@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using mspdashboard.Core.Contracts;
+using mspdashboard.Host.Infrastructure;
 using mspdashboard.Identity.Contracts;
 using mspdashboard.Identity.Entities;
 
@@ -111,8 +112,6 @@ public sealed class ExternalLoginService : IExternalLoginService {
         await _signInManager.SignInWithClaimsAsync(user, isPersistent: true, claims);
         await httpContext.SignOutAsync(IdentityConstants.ExternalScheme);
 
-        return string.IsNullOrWhiteSpace(returnUrl) || !returnUrl.StartsWith('/')
-            ? "/"
-            : returnUrl;
+        return LocalReturnUrl.Sanitize(returnUrl);
     }
 }

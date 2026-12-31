@@ -30,6 +30,7 @@ public static class IntegrationSecretPurposes {
     public const string NinjaOneClientSecret = "mspdashboard.ninjaone.client-secret.v1";
     public const string MicrosoftGraphClientSecret = "mspdashboard.microsoft-graph.client-secret.v1";
     public const string ClientGraphClientSecret = "mspdashboard.client-graph.client-secret.v1";
+    public const string HuntressApiKey = "mspdashboard.huntress.api-key.v1";
     public const string HuntressApiSecret = "mspdashboard.huntress.api-secret.v1";
     public const string ConnectWisePrivateKey = "mspdashboard.connectwise.private-key.v1";
     public const string ConnectWiseClientId = "mspdashboard.connectwise.client-id.v1";

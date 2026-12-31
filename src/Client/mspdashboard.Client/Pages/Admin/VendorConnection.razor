@@ -133,7 +133,7 @@
                 "Save the Huntress API key and secret. The host sends them as HTTP Basic and reads organizations, agents, and incident reports.",
                 [
                     Field("apiBaseUrl", "API URL", false, "Default: https://api.huntress.io"),
-                    Field("apiKey", "API key", false, null),
+                    Field("apiKey", "API key", true, SecretHelper),
                     Field("apiSecret", "API secret", true, SecretHelper)
                 ]),
             "connectwise" => Fields(
@@ -225,7 +225,6 @@
         SetIfPresent(dto, "clientId");
         SetIfPresent(dto, "directoryTenantId");
         SetIfPresent(dto, "apiBaseUrl");
-        SetIfPresent(dto, "apiKey");
         SetIfPresent(dto, "companyId");
         SetIfPresent(dto, "publicKey");
         SetIfPresent(dto, "username");

@@ -48,7 +48,7 @@ internal static class SsoValidationRules {
         return providerType switch {
             SsoProviderType.Google => IsGoogleAuthority(trimmed),
             SsoProviderType.MicrosoftEntra => IsEntraAuthority(trimmed),
-            SsoProviderType.GenericOidc => IsAbsoluteHttpUrl(trimmed),
+            SsoProviderType.GenericOidc => IsAbsoluteHttpsUrl(trimmed),
             _ => false
         };
     }
@@ -67,8 +67,9 @@ internal static class SsoValidationRules {
                && string.Equals(uri.Host, "login.microsoftonline.com", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsAbsoluteHttpUrl(string authority) {
+    private static bool IsAbsoluteHttpsUrl(string authority) {
         return Uri.TryCreate(authority, UriKind.Absolute, out var uri)
-               && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+               && uri.Scheme == Uri.UriSchemeHttps
+               && string.IsNullOrWhiteSpace(uri.UserInfo);
     }
 }

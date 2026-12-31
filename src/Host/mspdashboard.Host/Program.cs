@@ -26,28 +26,13 @@ builder.AddDashboardDataProtection();
 builder.AddDashboardForwardedHeaders();
 builder.Services.AddEndpointsApiExplorer();
 builder.AddDashboardSwagger();
-builder.Services.AddDashboardIdentity(builder.Configuration);
+builder.Services.AddDashboardIdentity(builder.Configuration, builder.Environment);
 builder.AddDashboardAuthentication();
 builder.Services.AddScoped<IExternalLoginService, ExternalLoginService>();
 builder.Services.AddWolverineHttp();
 builder.Services.AddRazorPages();
-
-builder.Services.AddCors(options => {
-    options.AddDefaultPolicy(policy => {
-        policy.WithOrigins(
-                "https://*.mspdashboard.io",
-                "https://portal.mspdashboard.io",
-                "http://localhost:8080",
-                "http://localhost:5080",
-                "http://localhost:5090",
-                "http://localhost:5000",
-                "https://localhost:5001")
-            .SetIsOriginAllowedToAllowWildcardSubdomains()
-            .AllowAnyMethod()
-            .AllowAnyHeader()
-            .AllowCredentials();
-    });
-});
+builder.AddDashboardCors();
+builder.AddDashboardRateLimiting();
 
 builder.Services.AddCoreInfrastructure(builder.Configuration);
 builder.Services.AddIntegrations(builder.Configuration);
@@ -129,9 +114,11 @@ if (!app.Environment.IsDevelopment()) {
 }
 
 app.UseHttpsRedirection();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
 app.UseCors();
+app.UseRateLimiter();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<ClaimTenantResolutionMiddleware>();

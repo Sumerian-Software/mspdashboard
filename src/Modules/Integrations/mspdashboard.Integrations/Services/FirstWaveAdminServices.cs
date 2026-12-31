@@ -253,6 +253,10 @@ public sealed class HuntressAdminService : IFirstWaveAdminService {
 
         var entity = await _store.FindAsync<HuntressConnection>(false, cancellationToken);
         if (entity is null) {
+            if (string.IsNullOrWhiteSpace(request.ApiKey)) {
+                return (null, "API key is required when saving a Huntress connection for the first time.");
+            }
+
             if (string.IsNullOrWhiteSpace(request.ApiSecret)) {
                 return (null, "API secret is required when saving a Huntress connection for the first time.");
             }
@@ -261,13 +265,18 @@ public sealed class HuntressAdminService : IFirstWaveAdminService {
                 Id = Guid.NewGuid(),
                 TenantId = _store.TenantId,
                 ApiBaseUrl = UrlRules.FormatBaseUrl(uri),
-                ApiKey = request.ApiKey.Trim(),
+                ApiKey = string.Empty,
+                ApiKeyProtected = _secrets.Protect(IntegrationSecretPurposes.HuntressApiKey, request.ApiKey.Trim()),
                 ApiSecretProtected = _secrets.Protect(IntegrationSecretPurposes.HuntressApiSecret, request.ApiSecret)
             };
             _store.Db.HuntressConnections.Add(entity);
         } else {
             entity.ApiBaseUrl = UrlRules.FormatBaseUrl(uri);
-            entity.ApiKey = request.ApiKey.Trim();
+            if (!string.IsNullOrWhiteSpace(request.ApiKey)) {
+                entity.ApiKeyProtected = _secrets.Protect(IntegrationSecretPurposes.HuntressApiKey, request.ApiKey.Trim());
+                entity.ApiKey = string.Empty;
+            }
+
             if (!string.IsNullOrWhiteSpace(request.ApiSecret)) {
                 entity.ApiSecretProtected = _secrets.Protect(IntegrationSecretPurposes.HuntressApiSecret, request.ApiSecret);
             }
@@ -286,7 +295,7 @@ public sealed class HuntressAdminService : IFirstWaveAdminService {
         }
 
         var check = await _client.CheckAsync(
-            opened.Entity!.ApiBaseUrl, opened.Entity.ApiKey, opened.Secret!, cancellationToken);
+            opened.Entity!.ApiBaseUrl, opened.ApiKey!, opened.Secret!, cancellationToken);
         return (await _store.PersistCheckAsync(opened.Entity, Provider, check, cancellationToken), null);
     }
 
@@ -297,27 +306,49 @@ public sealed class HuntressAdminService : IFirstWaveAdminService {
         }
 
         var sync = await _client.SyncAsync(
-            opened.Entity!.ApiBaseUrl, opened.Entity.ApiKey, opened.Secret!, cancellationToken);
+            opened.Entity!.ApiBaseUrl, opened.ApiKey!, opened.Secret!, cancellationToken);
         return (await _store.PersistSyncAsync(opened.Entity, Provider, sync, cancellationToken), null);
     }
 
     public Task<IReadOnlyList<SyncedRecordDto>> ListRecordsAsync(CancellationToken cancellationToken) =>
         _store.ListRecordsAsync(Provider, cancellationToken);
 
-    private async Task<(HuntressConnection? Entity, string? Secret, string? Error)> OpenSecretAsync(
+    private async Task<(HuntressConnection? Entity, string? ApiKey, string? Secret, string? Error)> OpenSecretAsync(
         CancellationToken cancellationToken) {
         var entity = await _store.FindAsync<HuntressConnection>(false, cancellationToken);
         if (entity is null) {
-            return (null, null, "Save Huntress credentials before checking the connection.");
+            return (null, null, null, "Save Huntress credentials before checking the connection.");
         }
 
         try {
-            return (entity, _secrets.Unprotect(IntegrationSecretPurposes.HuntressApiSecret, entity.ApiSecretProtected), null);
+            var apiKey = ReadApiKey(entity);
+            if (string.IsNullOrWhiteSpace(apiKey)) {
+                return (null, null, null, "The stored Huntress API key is missing.");
+            }
+
+            return (
+                entity,
+                apiKey,
+                _secrets.Unprotect(IntegrationSecretPurposes.HuntressApiSecret, entity.ApiSecretProtected),
+                null);
         } catch (Exception) {
-            return (null, null, "The stored Huntress API secret could not be unprotected.");
+            return (null, null, null, "The stored Huntress credentials could not be unprotected.");
         }
     }
 
+    private string? ReadApiKey(HuntressConnection entity) {
+        if (!string.IsNullOrWhiteSpace(entity.ApiKeyProtected)) {
+            return _secrets.Unprotect(IntegrationSecretPurposes.HuntressApiKey, entity.ApiKeyProtected);
+        }
+
+        return string.IsNullOrWhiteSpace(entity.ApiKey) ? null : entity.ApiKey;
+    }
+
     private static HuntressConnectionDto ToDto(HuntressConnection entity) =>
-        new(entity.Id, entity.ApiBaseUrl, entity.ApiKey, true, FirstWaveConnectionStore.Fields(entity));
+        new(
+            entity.Id,
+            entity.ApiBaseUrl,
+            !string.IsNullOrWhiteSpace(entity.ApiKeyProtected) || !string.IsNullOrWhiteSpace(entity.ApiKey),
+            true,
+            FirstWaveConnectionStore.Fields(entity));
 }
