@@ -1,0 +1,427 @@
+@page "/admin/integrations/{Provider}"
+@attribute [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>@_title</PageTitle>
+
+@if (_unknown) {
+    <MudAlert Severity="Severity.Error">Unknown integration.</MudAlert>
+} else {
+    <MudText Typo="Typo.h4" GutterBottom="true">@_title</MudText>
+    <MudText Class="mb-4">@_help</MudText>
+    @if (!string.IsNullOrWhiteSpace(_note)) {
+        <MudAlert Severity="Severity.Info" Class="mb-4">@_note</MudAlert>
+    }
+
+    @if (_loading) {
+        <MudProgressLinear Indeterminate="true" />
+    } else {
+        @if (!string.IsNullOrWhiteSpace(_statusMessage)) {
+            <MudAlert Severity="_statusSeverity" Class="mb-4">@_statusMessage</MudAlert>
+        }
+
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                @foreach (var field in _fields) {
+                    <MudTextField @bind-Value="field.Value" Label="@field.Label" Variant="Variant.Outlined" Class="mb-3"
+                                  InputType="@(field.Secret ? InputType.Password : InputType.Text)"
+                                  HelperText="@field.Helper" />
+                }
+
+                @if (_isQuickBooks) {
+                    <MudSelect T="string" @bind-Value="_environment" Label="Environment" Variant="Variant.Outlined" Class="mb-3">
+                        <MudSelectItem Value="@("production")">Production</MudSelectItem>
+                        <MudSelectItem Value="@("sandbox")">Sandbox</MudSelectItem>
+                    </MudSelect>
+                }
+
+                <MudStack Row="true" Spacing="2" Class="mb-4">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">Save</MudButton>
+                    @if (_isQuickBooks) {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="ConnectQuickBooks"
+                                   Disabled="_busy || !_configured">Connect company</MudButton>
+                    }
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="CheckAsync"
+                               Disabled="_busy || !_configured">Check connection</MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="SyncAsync"
+                               Disabled="_busy || !_configured">Sync now</MudButton>
+                </MudStack>
+            </MudItem>
+        </MudGrid>
+
+        @if (_records.Count > 0) {
+            <MudText Typo="Typo.h6" Class="mb-2">Last sync snapshot</MudText>
+            <MudTable Items="_records" Hover="true" Dense="true">
+                <HeaderContent>
+                    <MudTh>Type</MudTh>
+                    <MudTh>Name</MudTh>
+                    <MudTh>Id</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.ResourceType</MudTd>
+                    <MudTd>@context.DisplayName</MudTd>
+                    <MudTd>@context.ExternalId</MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    }
+}
+
+@code {
+    [Parameter] public string Provider { get; set; } = string.Empty;
+    [SupplyParameterFromQuery] public string? Connected { get; set; }
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+
+    private bool _loading = true;
+    private bool _busy;
+    private bool _configured;
+    private bool _unknown;
+    private bool _isQuickBooks;
+    private string _title = "Integration";
+    private string _help = string.Empty;
+    private string? _note;
+    private string? _statusMessage;
+    private Severity _statusSeverity = Severity.Info;
+    private string _environment = "production";
+    private List<FieldModel> _fields = [];
+    private List<RecordDto> _records = [];
+
+    protected override async Task OnParametersSetAsync() {
+        ConfigureProvider();
+        if (_unknown) {
+            _loading = false;
+            return;
+        }
+
+        await ReloadAsync();
+        if (!string.IsNullOrWhiteSpace(Error)) {
+            _statusMessage = Error;
+            _statusSeverity = Severity.Error;
+        } else if (Connected == "1") {
+            _statusMessage = "QuickBooks company connected. Check the connection to confirm it works.";
+            _statusSeverity = Severity.Success;
+        }
+    }
+
+    private void ConfigureProvider() {
+        _unknown = false;
+        _isQuickBooks = false;
+        _note = null;
+        _fields = Provider switch {
+            "ninjaone" => Fields(
+                "NinjaOne",
+                "Save the NinjaOne instance URL, client id, and client secret from a machine-to-machine API application. The host requests a client-credentials token with the monitoring scope, then reads organizations, devices, and alerts.",
+                [
+                    Field("instanceUrl", "Instance URL", false, "Example: https://app.ninjarmm.com"),
+                    Field("clientId", "Client ID", false, null),
+                    Field("clientSecret", "Client secret", true, SecretHelper)
+                ]),
+            "microsoft-graph" => Fields(
+                "Microsoft Graph",
+                "Save the Entra tenant id, app client id, and client secret. The host uses app-only client credentials after admin consent, then reads users, groups, devices, and license assignments.",
+                [
+                    Field("directoryTenantId", "Entra tenant ID", false, null),
+                    Field("clientId", "Client ID", false, null),
+                    Field("clientSecret", "Client secret", true, SecretHelper)
+                ],
+                "A hosted CSP app that relies on GDAP cannot use third-party app-only consent. This form covers an MSP connecting its own tenant, or a customer admin consenting the app. GDAP needs the app-plus-user model, which this form cannot express."),
+            "huntress" => Fields(
+                "Huntress",
+                "Save the Huntress API key and secret. The host sends them as HTTP Basic and reads organizations, agents, and incident reports.",
+                [
+                    Field("apiBaseUrl", "API URL", false, "Default: https://api.huntress.io"),
+                    Field("apiKey", "API key", false, null),
+                    Field("apiSecret", "API secret", true, SecretHelper)
+                ]),
+            "connectwise" => Fields(
+                "ConnectWise PSA",
+                "Save the ConnectWise site URL, company id, API member public and private keys, and the developer clientId. The host reads tickets, companies, contacts, agreements, and invoices.",
+                [
+                    Field("instanceUrl", "Instance URL", false, "Example: https://api-na.myconnectwise.net"),
+                    Field("companyId", "Company ID", false, null),
+                    Field("publicKey", "Public key", false, null),
+                    Field("privateKey", "Private key", true, SecretHelper),
+                    Field("clientId", "Client ID", true, "Leave blank to keep the stored clientId. Required on first save.")
+                ]),
+            "autotask" => Fields(
+                "Autotask PSA",
+                "Save the API-only username, secret, and tracking identifier. The host discovers the zone, then reads tickets, companies, contacts, contracts, and invoices.",
+                [
+                    Field("username", "API username", false, null),
+                    Field("secret", "Secret", true, SecretHelper),
+                    Field("apiIntegrationCode", "API integration code", true, SecretHelper)
+                ]),
+            "itglue" => Fields(
+                "IT Glue",
+                "Save the IT Glue API key. The host reads organizations, configurations, contacts, and document metadata. Document bodies and password values are not requested or stored.",
+                [
+                    Field("apiBaseUrl", "API URL", false, "US https://api.itglue.com, EU https://api.eu.itglue.com, AU https://api.au.itglue.com"),
+                    Field("apiKey", "API key", true, SecretHelper)
+                ],
+                "The IT Glue API is documented for partners on the current Enterprise plan."),
+            "quickbooks" => QuickBooksFields(),
+            _ => Unknown()
+        };
+    }
+
+    private List<FieldModel> QuickBooksFields() {
+        _isQuickBooks = true;
+        _title = "QuickBooks Online";
+        _help = "Save the Intuit app client id and secret, then connect a company with authorization-code consent. The host stores refresh tokens and reads customers, invoices, payments, items, and accounts. Client credentials cannot read a QuickBooks company.";
+        return [
+            Field("clientId", "Client ID", false, null),
+            Field("clientSecret", "Client secret", true, SecretHelper),
+            Field("redirectUri", "Redirect URI", false, "Must match the URI registered on the Intuit app.")
+        ];
+    }
+
+    private List<FieldModel> Unknown() {
+        _unknown = true;
+        return [];
+    }
+
+    private List<FieldModel> Fields(string title, string help, List<FieldModel> fields, string? note = null) {
+        _title = title;
+        _help = help;
+        _note = note;
+        return fields;
+    }
+
+    private async Task ReloadAsync() {
+        _loading = true;
+        try {
+            var response = await Http.GetAsync($"api/admin/integrations/{Provider}");
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) {
+                _configured = false;
+                _statusMessage = $"{_title} is not configured for this tenant.";
+                _statusSeverity = Severity.Info;
+                if (_isQuickBooks) {
+                    SetValue("redirectUri", $"{Navigation.BaseUri.TrimEnd('/')}/api/integrations/quickbooks/callback");
+                }
+                return;
+            }
+
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, $"Could not load {_title} settings."), Severity.Error);
+                return;
+            }
+
+            using var doc = await System.Text.Json.JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+            _configured = true;
+            ApplyDto(doc.RootElement);
+            await LoadRecordsAsync();
+        } catch {
+            Snackbar.Add($"Could not load {_title} settings. Ensure you are signed in as a tenant admin.", Severity.Error);
+        } finally {
+            _loading = false;
+        }
+    }
+
+    private void ApplyDto(System.Text.Json.JsonElement dto) {
+        SetIfPresent(dto, "instanceUrl");
+        SetIfPresent(dto, "clientId");
+        SetIfPresent(dto, "directoryTenantId");
+        SetIfPresent(dto, "apiBaseUrl");
+        SetIfPresent(dto, "apiKey");
+        SetIfPresent(dto, "companyId");
+        SetIfPresent(dto, "publicKey");
+        SetIfPresent(dto, "username");
+        SetIfPresent(dto, "redirectUri");
+        if (dto.TryGetProperty("environment", out var environment) && environment.ValueKind == System.Text.Json.JsonValueKind.String) {
+            _environment = environment.GetString() ?? "production";
+        }
+
+        foreach (var secret in _fields.Where(f => f.Secret)) {
+            secret.Value = string.Empty;
+        }
+
+        if (dto.TryGetProperty("status", out var status) && status.ValueKind == System.Text.Json.JsonValueKind.Object) {
+            ApplyStatus(status);
+        }
+    }
+
+    private void ApplyStatus(System.Text.Json.JsonElement status) {
+        bool? connected = status.TryGetProperty("lastCheckSucceeded", out var succeeded) && succeeded.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False
+            ? succeeded.GetBoolean()
+            : null;
+        var message = ReadString(status, "lastCheckMessage");
+        var liveFact = ReadString(status, "lastCheckLiveFact");
+        var syncMessage = ReadString(status, "lastSyncMessage");
+        if (connected is true) {
+            _statusMessage = string.IsNullOrWhiteSpace(liveFact) ? $"Connected to {_title}." : $"Connected to {_title}. {liveFact}";
+            if (!string.IsNullOrWhiteSpace(syncMessage)) {
+                _statusMessage += " " + syncMessage;
+            }
+            _statusSeverity = Severity.Success;
+            return;
+        }
+
+        if (connected is false) {
+            _statusMessage = string.IsNullOrWhiteSpace(message) ? $"{_title} connection failed." : message;
+            _statusSeverity = Severity.Error;
+            return;
+        }
+
+        _statusMessage = $"{_title} credentials are saved. Check the connection to confirm they work.";
+        _statusSeverity = Severity.Info;
+    }
+
+    private async Task SaveAsync() {
+        _busy = true;
+        try {
+            var response = await Http.PutAsJsonAsync($"api/admin/integrations/{Provider}", BuildSaveBody());
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, $"Could not save {_title} credentials."), Severity.Error);
+                return;
+            }
+
+            Snackbar.Add($"{_title} credentials saved.", Severity.Success);
+            _configured = true;
+            foreach (var secret in _fields.Where(f => f.Secret)) {
+                secret.Value = string.Empty;
+            }
+
+            if (!_isQuickBooks) {
+                await CheckAsync();
+            } else {
+                _statusMessage = "QuickBooks credentials saved. Connect a company to finish authorization.";
+                _statusSeverity = Severity.Info;
+            }
+        } finally {
+            _busy = false;
+        }
+    }
+
+    private void ConnectQuickBooks() {
+        Navigation.NavigateTo("/api/admin/integrations/quickbooks/authorize", forceLoad: true);
+    }
+
+    private async Task CheckAsync() {
+        _busy = true;
+        try {
+            var response = await Http.PostAsync($"api/admin/integrations/{Provider}/check", null);
+            if (!response.IsSuccessStatusCode) {
+                var message = await ProblemDetailsReader.ReadMessageAsync(response, $"{_title} connection check failed.");
+                _statusMessage = message;
+                _statusSeverity = Severity.Error;
+                Snackbar.Add(message, Severity.Error);
+                return;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<CheckDto>();
+            if (result?.Connected is true) {
+                _statusMessage = string.IsNullOrWhiteSpace(result.LiveFact)
+                    ? $"Connected to {_title}."
+                    : $"Connected to {_title}. {result.LiveFact}";
+                _statusSeverity = Severity.Success;
+            } else {
+                _statusMessage = result?.Message ?? $"{_title} connection failed.";
+                _statusSeverity = Severity.Error;
+            }
+        } finally {
+            _busy = false;
+        }
+    }
+
+    private async Task SyncAsync() {
+        _busy = true;
+        try {
+            var response = await Http.PostAsync($"api/admin/integrations/{Provider}/sync", null);
+            if (!response.IsSuccessStatusCode) {
+                var message = await ProblemDetailsReader.ReadMessageAsync(response, $"{_title} sync failed.");
+                _statusMessage = message;
+                _statusSeverity = Severity.Error;
+                Snackbar.Add(message, Severity.Error);
+                return;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<SyncDto>();
+            _statusMessage = result?.Message ?? $"{_title} sync finished.";
+            _statusSeverity = result?.Succeeded is true ? Severity.Success : Severity.Error;
+            await LoadRecordsAsync();
+        } finally {
+            _busy = false;
+        }
+    }
+
+    private async Task LoadRecordsAsync() {
+        var response = await Http.GetAsync($"api/admin/integrations/{Provider}/records");
+        if (!response.IsSuccessStatusCode) {
+            return;
+        }
+
+        var list = await response.Content.ReadFromJsonAsync<RecordListDto>();
+        _records = list?.Records ?? [];
+    }
+
+    private object BuildSaveBody() {
+        string? Value(string key) => _fields.FirstOrDefault(f => f.Key == key)?.Value;
+        return Provider switch {
+            "ninjaone" => new { instanceUrl = Value("instanceUrl"), clientId = Value("clientId"), clientSecret = Value("clientSecret") },
+            "microsoft-graph" => new { directoryTenantId = Value("directoryTenantId"), clientId = Value("clientId"), clientSecret = Value("clientSecret") },
+            "huntress" => new { apiBaseUrl = Value("apiBaseUrl"), apiKey = Value("apiKey"), apiSecret = Value("apiSecret") },
+            "connectwise" => new { instanceUrl = Value("instanceUrl"), companyId = Value("companyId"), publicKey = Value("publicKey"), privateKey = Value("privateKey"), clientId = Value("clientId") },
+            "autotask" => new { username = Value("username"), secret = Value("secret"), apiIntegrationCode = Value("apiIntegrationCode") },
+            "itglue" => new { apiBaseUrl = Value("apiBaseUrl"), apiKey = Value("apiKey") },
+            _ => new { clientId = Value("clientId"), clientSecret = Value("clientSecret"), environment = _environment, redirectUri = Value("redirectUri") }
+        };
+    }
+
+    private void SetIfPresent(System.Text.Json.JsonElement dto, string key) {
+        if (dto.TryGetProperty(key, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String) {
+            SetValue(key, value.GetString());
+        }
+    }
+
+    private void SetValue(string key, string? value) {
+        var field = _fields.FirstOrDefault(f => f.Key == key);
+        if (field is not null && !field.Secret) {
+            field.Value = value ?? string.Empty;
+        } else if (field is not null && key == "redirectUri") {
+            field.Value = value ?? string.Empty;
+        }
+    }
+
+    private static string? ReadString(System.Text.Json.JsonElement element, string name) {
+        return element.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
+    private static FieldModel Field(string key, string label, bool secret, string? helper) =>
+        new() { Key = key, Label = label, Secret = secret, Helper = helper };
+
+    private const string SecretHelper = "Leave blank to keep the stored secret. The secret is never shown again.";
+
+    private sealed class FieldModel {
+        public string Key { get; set; } = string.Empty;
+        public string Label { get; set; } = string.Empty;
+        public bool Secret { get; set; }
+        public string? Helper { get; set; }
+        public string Value { get; set; } = string.Empty;
+    }
+
+    private sealed class CheckDto {
+        public bool Connected { get; set; }
+        public string? Message { get; set; }
+        public string? LiveFact { get; set; }
+    }
+
+    private sealed class SyncDto {
+        public bool Succeeded { get; set; }
+        public string? Message { get; set; }
+    }
+
+    private sealed class RecordListDto {
+        public List<RecordDto> Records { get; set; } = [];
+    }
+
+    private sealed class RecordDto {
+        public string ResourceType { get; set; } = string.Empty;
+        public string ExternalId { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+    }
+}

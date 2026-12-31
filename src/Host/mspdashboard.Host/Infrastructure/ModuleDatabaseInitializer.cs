@@ -37,6 +37,7 @@ public static class ModuleDatabaseInitializer {
     private static async Task<bool> IntegrationsTablesExistAsync(IntegrationsDbContext integrations) {
         try {
             _ = await integrations.HaloPsaConnections.IgnoreQueryFilters().AnyAsync();
+            _ = await integrations.SyncedRecords.IgnoreQueryFilters().AnyAsync();
             return true;
         } catch (Exception) {
             return false;
