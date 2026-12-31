@@ -156,7 +156,7 @@
                 ]),
             "itglue" => Fields(
                 "IT Glue",
-                "Save the IT Glue API key. The host reads organization, configuration, and contact metadata only. Password values are not requested or stored.",
+                "Save the IT Glue API key. The host reads organizations, configurations, contacts, and document metadata. Document bodies and password values are not requested or stored.",
                 [
                     Field("apiBaseUrl", "API URL", false, "US https://api.itglue.com, EU https://api.eu.itglue.com, AU https://api.au.itglue.com"),
                     Field("apiKey", "API key", true, SecretHelper)
