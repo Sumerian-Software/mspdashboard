@@ -18,6 +18,8 @@ kubectl apply -k deploy/kubernetes
 
 Liveness uses `GET /api/health`. Readiness uses `GET /api/health/ready`, which checks PostgreSQL. Data Protection keys persist on the `dataprotection-keys` volume so stored vendor secrets survive a pod restart.
 
+Postmark is optional. Without `postmark-server-token` and `postmark-from-email` on the Secret, the app logs recipient and subject only and does not send mail. Forgot password then reports that reset mail is not configured. Add those keys, and `public-base-url` for links in the messages, only when this install should send through Postmark.
+
 The app Service is ClusterIP. Reach it with a port-forward or your own Ingress:
 
 ```bash

@@ -129,6 +129,24 @@ A self-hosted install stays on the single-process, Docker, and Kubernetes paths 
 
 `GET /api/health` is liveness. `GET /api/health/ready` is readiness and checks PostgreSQL. On startup the host applies EF Core migrations for the Core, Identity, and Integrations stores. Original Identity tables are still created by the Core migrations. Identity then applies RBAC tables.
 
+## Transactional email
+
+Postmark sends invite mail when a tenant admin creates a user, and password-reset mail from Forgot password on the sign-in page. The server token is a secret. Do not put it in source or committed config.
+
+| Setting | Environment variable | Notes |
+| --- | --- | --- |
+| `Postmark:ServerToken` | `Postmark__ServerToken` or `POSTMARK_SERVER_TOKEN` | Required to send. Leave unset for local and self-host. |
+| `Postmark:FromEmail` | `Postmark__FromEmail`, `Postmark__From`, `POSTMARK_FROM_EMAIL`, or `POSTMARK_FROM` | Required when a token is set. Use a verified Postmark sender. |
+| `Postmark:FromName` | `Postmark__FromName` | Optional. Defaults to `MSP Dashboard`. |
+| `Postmark:MessageStream` | `Postmark__MessageStream` | Optional. Defaults to `outbound`. |
+| `App:PublicBaseUrl` | `App__PublicBaseUrl` or `PUBLIC_BASE_URL` | Optional public origin for links in mail. Hosted should set `https://portal.mspdashboard.io`. |
+
+When the token or from-address is missing, the host logs the recipient and subject only and keeps running. Message bodies, reset codes, and reset URLs are not written to the log. Self-hosted installs do not need Postmark. For a local Production-like run you can store the token with `dotnet user-secrets` on the host project.
+
+Forgot password emails a one-hour reset code in the message body. The reset page is `/reset-password` with no code in the URL. Only a SHA-256 hash of the code is stored. If Postmark is unset, forgot password returns that reset mail is not configured and does not claim a code was sent.
+
+Creating a user still requires a password so an install without outbound mail can sign the new user in. The invite email tells that user to sign in and to use Forgot password if they need a new password.
+
 ## Roles and permissions
 
 Access is permission-based. Each tenant gets Owner, Admin, Technician, Read-only, and Billing. Custom roles are built from the permission catalog. The first setup user is Owner. Existing `TenantAdmin` users are mapped to Owner on startup. Users with no role become Read-only.

@@ -58,6 +58,13 @@
             Sign in
         </MudButton>
 
+        <MudButton Variant="Variant.Text"
+                   Color="Color.Primary"
+                   FullWidth="true"
+                   Href="@ForgotPasswordHref">
+            Forgot password
+        </MudButton>
+
         @if (_tenant.SsoProviders.Count == 1) {
             <MudDivider />
             <MudText Typo="Typo.body2" Align="Align.Center" Class="mud-text-secondary">
@@ -102,6 +109,21 @@
     private string? _error;
     private bool _busy;
     private ResolveTenantDto? _tenant;
+
+    private string ForgotPasswordHref {
+        get {
+            if (_tenant is null) {
+                return "/forgot-password";
+            }
+
+            var href = $"/forgot-password?tenant={Uri.EscapeDataString(_tenant.Subdomain)}";
+            if (!string.IsNullOrWhiteSpace(_email)) {
+                href += $"&email={Uri.EscapeDataString(_email.Trim())}";
+            }
+
+            return href;
+        }
+    }
 
     protected override async Task OnInitializedAsync() {
         var status = await AuthApi.GetSetupStatusAsync();

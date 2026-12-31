@@ -11,3 +11,7 @@ services:
       Setup__AllowFirstRun: "true"
       JwtSettings__Secret: ${JWT_SECRET:?Set JWT_SECRET to a random string of at least 32 characters}
       DataProtection__KeysPath: /var/mspdashboard/keys
+      Postmark__ServerToken: ${POSTMARK_SERVER_TOKEN:-}
+      Postmark__FromEmail: ${POSTMARK_FROM_EMAIL:-}
+      Postmark__FromName: ${POSTMARK_FROM_NAME:-MSP Dashboard}
+      App__PublicBaseUrl: ${PUBLIC_BASE_URL:-}

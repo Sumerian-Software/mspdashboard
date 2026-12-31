@@ -13,3 +13,7 @@ services:
       DataProtection__KeysPath: /var/mspdashboard/keys
       AllowedHosts: portal.mspdashboard.io;localhost;127.0.0.1
       Cors__AllowedOrigins__0: https://portal.mspdashboard.io
+      App__PublicBaseUrl: https://portal.mspdashboard.io
+      Postmark__ServerToken: ${POSTMARK_SERVER_TOKEN:-}
+      Postmark__FromEmail: ${POSTMARK_FROM_EMAIL:-}
+      Postmark__FromName: ${POSTMARK_FROM_NAME:-MSP Dashboard}

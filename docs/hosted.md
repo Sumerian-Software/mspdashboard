@@ -11,7 +11,8 @@ A host such as Linode can run the published image or this compose overlay in fro
 - TLS terminated in front of the app. The container listens on HTTP port 8080.
 - `ForwardedHeaders__Enabled=true` so `X-Forwarded-Proto` and `X-Forwarded-For` are honored.
 - A persisted Data Protection key directory. The image uses `/var/mspdashboard/keys`. Without that volume, stored vendor secrets cannot be read after the container is replaced.
-- Outbound HTTPS so tenant admins can check and sync connected tools.
+- Outbound HTTPS so tenant admins can check and sync connected tools, and so the host can call the Postmark API.
+- A Postmark server token and verified from-address when the hosted portal should send invite and password-reset mail.
 
 ## Production settings
 
@@ -26,6 +27,12 @@ A host such as Linode can run the published image or this compose overlay in fro
 | `ForwardedHeaders__Enabled` | `true` | Only when a reverse proxy is the public entry. |
 | `DataProtection__KeysPath` | `/var/mspdashboard/keys` | Persist this directory. |
 | `AllowedHosts` | `portal.mspdashboard.io;localhost;127.0.0.1` | Optional tightening for the shared host. |
+| `Postmark__ServerToken` | Postmark server API token | Required for hosted invite and password-reset mail. Secret only. `POSTMARK_SERVER_TOKEN` is also read. |
+| `Postmark__FromEmail` | verified sender, for example `noreply@mspdashboard.io` | Required when the token is set. `Postmark__From`, `POSTMARK_FROM_EMAIL`, and `POSTMARK_FROM` are also read. |
+| `Postmark__FromName` | `MSP Dashboard` | Optional. |
+| `App__PublicBaseUrl` | `https://portal.mspdashboard.io` | Used in invite mail and the reset-page link. Reset codes stay in the message body. |
+
+The shared hosted portal should set the token and from-address. If Postmark is unset, the host logs recipient and subject only, and forgot password reports that reset mail is not configured. This repository does not create the Postmark account, verify the domain, or store the live secret.
 
 Self-host Production keeps `AllowedHosts` as `*` and leaves forwarded headers off unless that install also sits behind a proxy.
 

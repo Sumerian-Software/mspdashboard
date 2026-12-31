@@ -17,6 +17,14 @@ public sealed record SsoProviderPublicDto(
 
 public sealed record LoginRequest(string Email, string Password, string? TenantSubdomain);
 
+public sealed record ForgotPasswordRequest(string Email, string? TenantSubdomain);
+
+public sealed record ResetPasswordRequest(
+    string Email,
+    string Code,
+    string Password,
+    string? TenantSubdomain);
+
 /// <summary>
 /// Optional body for POST /api/auth/token. Omit email/password to exchange a cookie session;
 /// supply both to authenticate with credentials (no cookie is created).
