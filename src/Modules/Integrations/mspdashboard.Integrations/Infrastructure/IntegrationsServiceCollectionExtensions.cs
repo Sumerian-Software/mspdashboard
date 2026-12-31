@@ -37,6 +37,8 @@ public static class IntegrationsServiceCollectionExtensions {
         services.AddScoped<QuickBooksAdminService>();
         services.AddScoped<IntegrationsCatalogService>();
         services.AddScoped<IEstateQuery, EstateQueryService>();
+        services.AddScoped<IClientMapping, ClientMappingService>();
+        services.AddScoped<IClientGraphConnections, ClientGraphConnectionService>();
         services.AddHttpClient(HaloPsaClient.HttpClientName, client => {
             client.Timeout = TimeSpan.FromSeconds(20);
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");

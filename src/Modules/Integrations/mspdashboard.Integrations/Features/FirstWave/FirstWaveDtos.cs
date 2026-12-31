@@ -38,7 +38,8 @@ public sealed record VendorStatusDto(
     bool? LastSyncSucceeded,
     string? LastSyncMessage,
     IReadOnlyDictionary<string, int>? LastSyncCounts,
-    DateTime? LastSyncedAt);
+    DateTime? LastSyncedAt,
+    bool ConnectorAvailable = true);
 
 public sealed record IntegrationsCatalogDto(
     IReadOnlyList<VendorStatusDto> Integrations);

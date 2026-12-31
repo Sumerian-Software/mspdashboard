@@ -23,6 +23,9 @@ public class IntegrationsDbContext : DbContext {
     public DbSet<ItGlueConnection> ItGlueConnections => Set<ItGlueConnection>();
     public DbSet<QuickBooksConnection> QuickBooksConnections => Set<QuickBooksConnection>();
     public DbSet<SyncedRecord> SyncedRecords => Set<SyncedRecord>();
+    public DbSet<EstateClient> EstateClients => Set<EstateClient>();
+    public DbSet<EstateClientSource> EstateClientSources => Set<EstateClientSource>();
+    public DbSet<ClientGraphConnection> ClientGraphConnections => Set<ClientGraphConnection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
         base.OnModelCreating(modelBuilder);
@@ -93,6 +96,47 @@ public class IntegrationsDbContext : DbContext {
             entity.Property(e => e.DisplayName).HasMaxLength(300).IsRequired();
             entity.Property(e => e.PayloadJson).IsRequired();
             entity.HasIndex(e => new { e.TenantId, e.Provider, e.ResourceType, e.ExternalId }).IsUnique();
+            entity.HasQueryFilter(e =>
+                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+        });
+
+        modelBuilder.Entity<EstateClient>(entity => {
+            entity.ToTable("EstateClients");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.DisplayName).HasMaxLength(300).IsRequired();
+            entity.HasIndex(e => new { e.TenantId, e.DisplayName });
+            entity.HasQueryFilter(e =>
+                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+        });
+
+        modelBuilder.Entity<ClientGraphConnection>(entity => {
+            entity.ToTable("ClientGraphConnections");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.DirectoryTenantId).HasMaxLength(100).IsRequired();
+            entity.Property(e => e.ClientId).HasMaxLength(200).IsRequired();
+            entity.Property(e => e.ClientSecretProtected).HasMaxLength(4000).IsRequired();
+            entity.Property(e => e.LastCheckFailureCode).HasMaxLength(100);
+            entity.Property(e => e.LastCheckMessage).HasMaxLength(1000);
+            entity.Property(e => e.LastCheckLiveFact).HasMaxLength(500);
+            entity.Property(e => e.LastSyncFailureCode).HasMaxLength(100);
+            entity.Property(e => e.LastSyncMessage).HasMaxLength(1000);
+            entity.Property(e => e.LastSyncCountsJson).HasMaxLength(2000);
+            entity.Property(e => e.IntuneMessage).HasMaxLength(500);
+            entity.HasIndex(e => new { e.TenantId, e.DirectoryTenantId }).IsUnique();
+            entity.HasIndex(e => e.EstateClientId);
+            entity.HasQueryFilter(e =>
+                !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
+        });
+
+        modelBuilder.Entity<EstateClientSource>(entity => {
+            entity.ToTable("EstateClientSources");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Provider).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.ResourceType).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.ExternalId).HasMaxLength(200).IsRequired();
+            entity.Property(e => e.DisplayName).HasMaxLength(300).IsRequired();
+            entity.HasIndex(e => new { e.TenantId, e.Provider, e.ResourceType, e.ExternalId }).IsUnique();
+            entity.HasIndex(e => e.ClientId);
             entity.HasQueryFilter(e =>
                 !_tenantContext.TenantId.HasValue || e.TenantId == _tenantContext.TenantId);
         });

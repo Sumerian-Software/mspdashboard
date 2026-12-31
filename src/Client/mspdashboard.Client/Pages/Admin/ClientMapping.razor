@@ -1,0 +1,190 @@
+@page "/admin/clients"
+@attribute [Authorize(Roles = "TenantAdmin,PlatformAdmin")]
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject EstateClientFilter Filter
+
+<PageTitle>Client mapping - MSP Dashboard</PageTitle>
+<MudText Typo="Typo.h4" GutterBottom="true">Client mapping</MudText>
+<MudText Class="mb-4">Each connected tool stores its own client names. Map those records onto one MSP client. The dashboard selector uses the mapped client, not a single vendor name.</MudText>
+
+@if (_loading) {
+    <MudProgressLinear Indeterminate="true" />
+} else if (_error is not null) {
+    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+} else if (_sources.Count == 0) {
+    <MudAlert Severity="Severity.Info">
+        No client records have been synced yet. After a tool stores organizations, companies, or customers, those names appear here for mapping. The selector stays on All clients until then.
+    </MudAlert>
+} else {
+    <MudText Typo="Typo.h6" Class="mb-2">Stored client names</MudText>
+    <MudTable Items="_sources" Hover="true" Dense="true" Class="mb-6" MultiSelection="true" @bind-SelectedItems="_selected">
+        <HeaderContent>
+            <MudTh>Stored name</MudTh>
+            <MudTh>Tool</MudTh>
+            <MudTh>Type</MudTh>
+            <MudTh>Id</MudTh>
+            <MudTh>MSP client</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate Context="source">
+            <MudTd>@source.DisplayName</MudTd>
+            <MudTd>@source.ProviderDisplayName</MudTd>
+            <MudTd>@source.ResourceType</MudTd>
+            <MudTd>@source.ExternalId</MudTd>
+            <MudTd>@(source.ClientDisplayName ?? "Unmapped")</MudTd>
+            <MudTd>
+                @if (source.MappingId is not null && source.ClientId is not null) {
+                    <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="@(() => UnmapAsync(source))">Unmap</MudButton>
+                }
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+
+    <MudText Typo="Typo.h6" Class="mb-2">Create MSP client</MudText>
+    <MudText Class="mb-3">Select unmapped stored records, then use one of those stored names as the MSP client name.</MudText>
+    <MudSelect T="string" @bind-Value="_displayName" Label="MSP client name" Variant="Variant.Outlined" Class="mb-3" Style="max-width: 360px;">
+        @foreach (var name in SelectedStoredNames()) {
+            <MudSelectItem T="string" Value="@name">@name</MudSelectItem>
+        }
+    </MudSelect>
+    <MudStack Row="true" Spacing="2" Class="mb-6">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync" Disabled="_busy">Create mapped client</MudButton>
+        <MudSelect T="string" @bind-Value="_existingClientId" Label="Add selection to existing client" Variant="Variant.Outlined" Style="min-width: 260px;">
+            @foreach (var client in _clients) {
+                <MudSelectItem T="string" Value="@client.Id.ToString("D")">@client.DisplayName</MudSelectItem>
+            }
+        </MudSelect>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="AddToExistingAsync" Disabled="_busy">Add to client</MudButton>
+    </MudStack>
+
+    @if (_clients.Count > 0) {
+        <MudText Typo="Typo.h6" Class="mb-2">Mapped MSP clients</MudText>
+        <MudTable Items="_clients" Hover="true" Dense="true">
+            <HeaderContent>
+                <MudTh>MSP client</MudTh>
+                <MudTh>Mapped records</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="client">
+                <MudTd>@client.DisplayName</MudTd>
+                <MudTd>@client.SourceCount</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string _displayName = string.Empty;
+    private string _existingClientId = string.Empty;
+    private List<EstateClientDto> _clients = [];
+    private List<EstateClientSourceDto> _sources = [];
+    private HashSet<EstateClientSourceDto> _selected = [];
+
+    protected override async Task OnInitializedAsync() {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync() {
+        _loading = true;
+        try {
+            var response = await Http.GetAsync("api/admin/clients/mapping");
+            if (!response.IsSuccessStatusCode) {
+                _error = await ProblemDetailsReader.ReadMessageAsync(response, "Could not load client mapping.");
+                return;
+            }
+
+            var board = await response.Content.ReadFromJsonAsync<EstateClientMappingBoardDto>();
+            _clients = board?.Clients.ToList() ?? [];
+            _sources = board?.Sources.ToList() ?? [];
+            _selected = [];
+            _displayName = string.Empty;
+            _error = null;
+            await Filter.ReloadAsync();
+        } catch {
+            _error = "Could not load client mapping.";
+        } finally {
+            _loading = false;
+        }
+    }
+
+    private IEnumerable<string> SelectedStoredNames() =>
+        _selected.Where(s => s.ClientId is null).Select(s => s.DisplayName).Distinct(StringComparer.Ordinal);
+
+    private List<EstateClientSourceKey> SelectedUnmappedKeys() =>
+        _selected.Where(s => s.ClientId is null)
+            .Select(s => new EstateClientSourceKey(s.Provider, s.ResourceType, s.ExternalId))
+            .ToList();
+
+    private async Task CreateAsync() {
+        var sources = SelectedUnmappedKeys();
+        if (sources.Count == 0) {
+            Snackbar.Add("Select at least one unmapped stored client record.", Severity.Warning);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_displayName)) {
+            Snackbar.Add("Choose one of the stored names for the MSP client.", Severity.Warning);
+            return;
+        }
+
+        _busy = true;
+        try {
+            var response = await Http.PostAsJsonAsync("api/admin/clients", new CreateEstateClientRequest(_displayName, sources));
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not create the mapped client."), Severity.Error);
+                return;
+            }
+
+            Snackbar.Add("Mapped client created.", Severity.Success);
+            await ReloadAsync();
+        } finally {
+            _busy = false;
+        }
+    }
+
+    private async Task AddToExistingAsync() {
+        var sources = SelectedUnmappedKeys();
+        if (sources.Count == 0 || !Guid.TryParse(_existingClientId, out var clientId)) {
+            Snackbar.Add("Select unmapped records and an existing MSP client.", Severity.Warning);
+            return;
+        }
+
+        _busy = true;
+        try {
+            var response = await Http.PostAsJsonAsync($"api/admin/clients/{clientId:D}/sources", new AddEstateClientSourcesRequest(sources));
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not add those records to the client."), Severity.Error);
+                return;
+            }
+
+            Snackbar.Add("Records mapped to the client.", Severity.Success);
+            await ReloadAsync();
+        } finally {
+            _busy = false;
+        }
+    }
+
+    private async Task UnmapAsync(EstateClientSourceDto source) {
+        if (source.ClientId is null || source.MappingId is null) {
+            return;
+        }
+
+        _busy = true;
+        try {
+            var response = await Http.DeleteAsync($"api/admin/clients/{source.ClientId:D}/sources/{source.MappingId:D}");
+            if (!response.IsSuccessStatusCode) {
+                Snackbar.Add(await ProblemDetailsReader.ReadMessageAsync(response, "Could not unmap that record."), Severity.Error);
+                return;
+            }
+
+            Snackbar.Add("Record unmapped.", Severity.Success);
+            await ReloadAsync();
+        } finally {
+            _busy = false;
+        }
+    }
+}

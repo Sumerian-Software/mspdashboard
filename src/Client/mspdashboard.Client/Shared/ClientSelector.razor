@@ -1,0 +1,66 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@inject EstateClientFilter Filter
+@implements IDisposable
+
+<AuthorizeView>
+    <Authorized>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mr-4">
+            <MudText Typo="Typo.caption" Style="color: white; white-space: nowrap;">@(_helper ?? "Client")</MudText>
+            <MudSelect T="string"
+                   Value="_value"
+                   ValueChanged="OnChanged"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   Dense="true"
+                   Style="min-width: 180px; max-width: 240px; background: rgba(255,255,255,0.12);">
+            <MudSelectItem T="string" Value="@AllClients">All clients</MudSelectItem>
+            @foreach (var client in Filter.Clients) {
+                <MudSelectItem T="string" Value="@client.Id.ToString("D")">@client.DisplayName</MudSelectItem>
+            }
+            </MudSelect>
+        </MudStack>
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private const string AllClients = "";
+    private string _value = AllClients;
+    private string? _helper;
+
+    protected override async Task OnInitializedAsync() {
+        Filter.Changed += OnFilterChanged;
+        await Filter.EnsureLoadedAsync();
+        SyncFromFilter();
+    }
+
+    private void OnFilterChanged() {
+        SyncFromFilter();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void SyncFromFilter() {
+        _value = Filter.ClientId?.ToString("D") ?? AllClients;
+        if (Filter.Clients.Count == 0 && Filter.SyncedClientRecordCount == 0) {
+            _helper = "No clients synced";
+        } else if (Filter.Clients.Count == 0) {
+            _helper = "Map clients first";
+        } else {
+            _helper = null;
+        }
+    }
+
+    private async Task OnChanged(string value) {
+        if (string.IsNullOrWhiteSpace(value)) {
+            await Filter.SetClientAsync(null);
+            return;
+        }
+
+        if (Guid.TryParse(value, out var id)) {
+            await Filter.SetClientAsync(id);
+        }
+    }
+
+    public void Dispose() {
+        Filter.Changed -= OnFilterChanged;
+    }
+}

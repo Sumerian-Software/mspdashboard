@@ -23,7 +23,7 @@ src/
   Modules/
     Core/     Tenant directory, cache, and tenant APIs
     Identity/ Login, first-run setup, SSO admin, and API keys
-    Integrations/ HaloPSA plus first-wave vendor connections, checks, read-only sync, and estate reads for tools, inventory, and people
+    Integrations/ HaloPSA plus first-wave vendor connections, checks, read-only sync, estate reads, MSP client mapping, client-tenant Graph, and device gaps
   Shared/     Shared types used by the client and server
 ```
 

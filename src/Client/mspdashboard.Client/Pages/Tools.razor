@@ -2,17 +2,23 @@
 @attribute [Authorize]
 @using System.Net.Http.Json
 @inject HttpClient Http
+@inject EstateClientFilter Filter
+@implements IDisposable
 
 <PageTitle>Tools - MSP Dashboard</PageTitle>
 <MudText Typo="Typo.h3" GutterBottom="true">Tools</MudText>
-<MudText Class="mb-4">The MSP tool catalog for this tenant. Connection setup stays on Integrations. HaloPSA can be checked, and it does not store a snapshot yet.</MudText>
+<MudText Class="mb-4">The MSP tool catalog for this tenant, including RMM, vulnerability, backup, and the other categories already started. Connection setup stays on Integrations. HaloPSA can be checked, and it does not store a snapshot yet. Planned connectors stay in the catalog until they can sync.</MudText>
 
 @if (_loading) {
     <MudProgressLinear Indeterminate="true" />
 } else if (_error is not null) {
     <MudAlert Severity="Severity.Error">@_error</MudAlert>
 } else {
-    @if (_tools.All(t => !t.Configured)) {
+    @if (_tools.Count == 0) {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            No stored records for this client belong to a connected tool yet.
+        </MudAlert>
+    } else if (_tools.All(t => !t.Configured)) {
         <MudAlert Severity="Severity.Info" Class="mb-4">
             No tools are connected yet. Save credentials on Integrations, then return here to see connection and sync state.
         </MudAlert>
@@ -36,9 +42,11 @@
             <MudTd>@ConnectionLabel(tool)</MudTd>
             <MudTd>@SyncLabel(tool)</MudTd>
             <MudTd>
-                <AuthorizeView Roles="TenantAdmin,PlatformAdmin" Context="auth">
-                    <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@Href(tool.Provider)">Open</MudButton>
-                </AuthorizeView>
+                @if (tool.ConnectorAvailable) {
+                    <AuthorizeView Roles="TenantAdmin,PlatformAdmin" Context="auth">
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@Href(tool.Provider)">Open</MudButton>
+                    </AuthorizeView>
+                }
             </MudTd>
         </RowTemplate>
     </MudTable>
@@ -50,8 +58,21 @@
     private List<EstateToolDto> _tools = [];
 
     protected override async Task OnInitializedAsync() {
+        Filter.Changed += OnFilterChanged;
+        await Filter.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async void OnFilterChanged() {
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync() {
+        _loading = true;
+        _error = null;
         try {
-            var response = await Http.GetAsync("api/estate/tools");
+            var response = await Http.GetAsync($"api/estate/tools{Filter.QuerySuffix()}");
             if (!response.IsSuccessStatusCode) {
                 _error = await ProblemDetailsReader.ReadMessageAsync(response, "Could not load tools.");
                 return;
@@ -66,10 +87,20 @@
         }
     }
 
+    public void Dispose() {
+        Filter.Changed -= OnFilterChanged;
+    }
+
     private static string Href(string provider) =>
-        provider == "halopsa" ? "/admin/integrations/halopsa" : $"/admin/integrations/{provider}";
+        provider.StartsWith("cg-", StringComparison.OrdinalIgnoreCase)
+            ? "/admin/clients/microsoft"
+            : provider == "halopsa" ? "/admin/integrations/halopsa" : $"/admin/integrations/{provider}";
 
     private static string ConnectionLabel(EstateToolDto item) {
+        if (!item.ConnectorAvailable) {
+            return "Not available yet";
+        }
+
         if (!item.Configured) {
             return "Not configured";
         }
@@ -82,6 +113,10 @@
     }
 
     private static string SyncLabel(EstateToolDto item) {
+        if (!item.ConnectorAvailable) {
+            return "—";
+        }
+
         if (!item.StoresSnapshots) {
             return "No snapshot sync";
         }

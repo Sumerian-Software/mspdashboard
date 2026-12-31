@@ -59,6 +59,23 @@ public sealed class IntegrationsCatalogService {
             await _quickBooks.GetStatusAsync(cancellationToken)
         };
 
+        foreach (var planned in EstateClassification.PlannedTools) {
+            items.Add(new VendorStatusDto(
+                planned.Provider,
+                planned.DisplayName,
+                false,
+                null,
+                null,
+                "Connector not available yet.",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false));
+        }
+
         return new IntegrationsCatalogDto(items);
     }
 }

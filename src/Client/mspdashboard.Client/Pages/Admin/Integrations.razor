@@ -7,7 +7,7 @@
 <PageTitle>Integrations</PageTitle>
 
 <MudText Typo="Typo.h4" GutterBottom="true">Integrations</MudText>
-<MudText Class="mb-4">Save unattended credentials for this tenant, check each connection, and run a read-only first sync. Secrets are never shown again. After a sync, stored devices, agents, configurations, users, and contacts appear on Inventory and People.</MudText>
+<MudText Class="mb-4">Save unattended credentials for this tenant, check each connection, and run a read-only first sync. Secrets are never shown again. After a sync, stored devices, agents, configurations, users, and contacts appear on Inventory and People. The catalog also lists RMM, vulnerability, backup, and other MSP tools whose connectors are not available yet.</MudText>
 
 @if (_loading) {
     <MudProgressLinear Indeterminate="true" />
@@ -24,7 +24,9 @@
             <MudTd>@ConnectionLabel(context)</MudTd>
             <MudTd>@SyncLabel(context)</MudTd>
             <MudTd>
-                <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@Href(context.Provider)">Open</MudButton>
+                @if (context.ConnectorAvailable) {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@Href(context.Provider)">Open</MudButton>
+                }
             </MudTd>
         </RowTemplate>
     </MudTable>
@@ -55,6 +57,10 @@
         provider == "halopsa" ? "/admin/integrations/halopsa" : $"/admin/integrations/{provider}";
 
     private static string ConnectionLabel(VendorStatusDto item) {
+        if (!item.ConnectorAvailable) {
+            return "Not available yet";
+        }
+
         if (!item.Configured) {
             return "Not configured";
         }
@@ -67,6 +73,10 @@
     }
 
     private static string SyncLabel(VendorStatusDto item) {
+        if (!item.ConnectorAvailable) {
+            return "—";
+        }
+
         if (item.LastSyncSucceeded is true && item.LastSyncCounts is not null) {
             return string.Join(", ", item.LastSyncCounts.Select(c => $"{c.Value} {c.Key}"));
         }
@@ -90,5 +100,6 @@
         public bool? LastSyncSucceeded { get; set; }
         public string? LastSyncMessage { get; set; }
         public Dictionary<string, int>? LastSyncCounts { get; set; }
+        public bool ConnectorAvailable { get; set; } = true;
     }
 }

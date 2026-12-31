@@ -2,12 +2,14 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Net.Http.Json
 @inject HttpClient Http
+@inject EstateClientFilter Filter
+@implements IDisposable
 
 <AuthorizeView>
     <Authorized>
         <PageTitle>Overview - MSP Dashboard</PageTitle>
         <MudText Typo="Typo.h3" GutterBottom="true">Overview</MudText>
-        <MudText Class="mb-4">Signed in as @context.User.Identity?.Name. This page shows the current estate from connected tools and stored sync snapshots.</MudText>
+        <MudText Class="mb-4">Signed in as @context.User.Identity?.Name. MSPDashboard aligns tools, inventory, people, and devices from stored sync snapshots, then calls out device gaps for later reporting and automation.</MudText>
 
         @if (_loading) {
             <MudProgressLinear Indeterminate="true" />
@@ -38,9 +40,9 @@
                 </MudItem>
                 <MudItem xs="12" sm="6" md="3">
                     <MudPaper Class="pa-4" Outlined="true">
-                        <MudText Typo="Typo.subtitle2">Other snapshots</MudText>
-                        <MudText Typo="Typo.h4">@_overview.OtherRecordCount</MudText>
-                        <MudText Typo="Typo.caption">Tickets, alerts, billing, and similar records</MudText>
+                        <MudText Typo="Typo.subtitle2">Device gaps</MudText>
+                        <MudText Typo="Typo.h4">@(_overview.MissingGapCount + _overview.UnhealthyGapCount)</MudText>
+                        <MudText Typo="Typo.caption">@_overview.MissingGapCount missing, @_overview.UnhealthyGapCount unhealthy</MudText>
                     </MudPaper>
                 </MudItem>
             </MudGrid>
@@ -53,7 +55,27 @@
 
             @if (!_overview.HasSyncedRecords) {
                 <MudAlert Severity="Severity.Info" Class="mb-4">
-                    No sync snapshots are stored yet. Inventory and people stay empty until a successful first-wave sync writes records.
+                    @if (Filter.ClientId is null) {
+                        <span>No sync snapshots are stored yet. Inventory and people stay empty until a successful first-wave sync writes records.</span>
+                    } else {
+                        <span>No stored records are mapped to this client yet.</span>
+                    }
+                </MudAlert>
+            }
+
+            @if (!_overview.HasSyncedDevices) {
+                <MudAlert Severity="Severity.Info" Class="mb-4">
+                    No devices have been synced yet, so there are no device gaps to show. After tools store devices, Gaps matches them across the estate.
+                </MudAlert>
+            } else if (_overview.MissingGapCount + _overview.UnhealthyGapCount == 0) {
+                <MudAlert Severity="Severity.Success" Class="mb-4">
+                    @_overview.MatchedDeviceCount matched devices have no missing or unhealthy gaps in the stored snapshots.
+                    <MudLink Href="/gaps">Open gaps</MudLink>
+                </MudAlert>
+            } else {
+                <MudAlert Severity="Severity.Warning" Class="mb-4">
+                    @_overview.MissingGapCount devices are missing in a tool, and @_overview.UnhealthyGapCount are unhealthy where a tool reports health.
+                    <MudLink Href="/gaps">Open gaps</MudLink>
                 </MudAlert>
             }
 
@@ -89,8 +111,21 @@
     private EstateOverviewDto? _overview;
 
     protected override async Task OnInitializedAsync() {
+        Filter.Changed += OnFilterChanged;
+        await Filter.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async void OnFilterChanged() {
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync() {
+        _loading = true;
+        _error = null;
         try {
-            var response = await Http.GetAsync("api/estate/overview");
+            var response = await Http.GetAsync($"api/estate/overview{Filter.QuerySuffix()}");
             if (!response.IsSuccessStatusCode) {
                 _error = await ProblemDetailsReader.ReadMessageAsync(response, "Could not load the estate overview.");
                 return;
@@ -104,7 +139,15 @@
         }
     }
 
+    public void Dispose() {
+        Filter.Changed -= OnFilterChanged;
+    }
+
     private static string ConnectionLabel(EstateToolDto item) {
+        if (!item.ConnectorAvailable) {
+            return "Not available yet";
+        }
+
         if (!item.Configured) {
             return "Not configured";
         }
@@ -117,6 +160,10 @@
     }
 
     private static string SyncLabel(EstateToolDto item) {
+        if (!item.ConnectorAvailable) {
+            return "—";
+        }
+
         if (!item.StoresSnapshots) {
             return "No snapshot sync";
         }

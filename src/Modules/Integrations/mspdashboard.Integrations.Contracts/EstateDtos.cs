@@ -16,7 +16,8 @@ public sealed record EstateToolDto(
     string? LastSyncMessage,
     IReadOnlyDictionary<string, int>? LastSyncCounts,
     DateTime? LastSyncedAt,
-    bool StoresSnapshots);
+    bool StoresSnapshots,
+    bool ConnectorAvailable);
 
 public sealed record EstateToolListDto(
     IReadOnlyList<EstateToolDto> Tools);
@@ -48,4 +49,36 @@ public sealed record EstateOverviewDto(
     int PeopleCount,
     int OtherRecordCount,
     bool HasSyncedRecords,
-    IReadOnlyList<EstateToolDto> Tools);
+    IReadOnlyList<EstateToolDto> Tools,
+    int MatchedDeviceCount,
+    int MissingGapCount,
+    int UnhealthyGapCount,
+    bool HasSyncedDevices);
+
+/// <summary>
+/// One tool that currently has stored device snapshots in the selected estate.
+/// </summary>
+public sealed record EstateGapToolDto(
+    string Provider,
+    string DisplayName);
+
+/// <summary>
+/// A device present in one tool and missing in another, or reported unhealthy by a tool.
+/// Names and details come from stored snapshots only.
+/// </summary>
+public sealed record EstateDeviceGapDto(
+    string DisplayName,
+    string MatchLabel,
+    string Kind,
+    string Provider,
+    string ToolDisplayName,
+    string PresentIn,
+    string Detail);
+
+public sealed record EstateGapListDto(
+    bool HasSyncedDevices,
+    int MatchedDeviceCount,
+    int MissingGapCount,
+    int UnhealthyGapCount,
+    IReadOnlyList<EstateGapToolDto> DeviceTools,
+    IReadOnlyList<EstateDeviceGapDto> Gaps);

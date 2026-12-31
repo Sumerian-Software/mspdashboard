@@ -2,6 +2,8 @@
 @attribute [Authorize]
 @using System.Net.Http.Json
 @inject HttpClient Http
+@inject EstateClientFilter Filter
+@implements IDisposable
 
 <PageTitle>Inventory - MSP Dashboard</PageTitle>
 <MudText Typo="Typo.h3" GutterBottom="true">Inventory</MudText>
@@ -13,7 +15,11 @@
     <MudAlert Severity="Severity.Error">@_error</MudAlert>
 } else if (_records.Count == 0) {
     <MudAlert Severity="Severity.Info" Class="mb-4">
-        No inventory has been synced yet. Connect NinjaOne, Microsoft Graph, Huntress, or IT Glue, then run Sync now. Stored devices, agents, and configurations will appear here.
+        @if (Filter.ClientId is null) {
+            <span>No inventory has been synced yet. Connect NinjaOne, Microsoft Graph, Huntress, IT Glue, or a client Microsoft tenant, then run Sync now. Stored devices, agents, configurations, and Intune devices will appear here.</span>
+        } else {
+            <span>No stored inventory is mapped to this client.</span>
+        }
     </MudAlert>
 } else {
     <MudTable Items="_records" Hover="true" Dense="true">
@@ -40,8 +46,21 @@
     private List<EstateRecordDto> _records = [];
 
     protected override async Task OnInitializedAsync() {
+        Filter.Changed += OnFilterChanged;
+        await Filter.EnsureLoadedAsync();
+        await LoadAsync();
+    }
+
+    private async void OnFilterChanged() {
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync() {
+        _loading = true;
+        _error = null;
         try {
-            var response = await Http.GetAsync("api/estate/inventory");
+            var response = await Http.GetAsync($"api/estate/inventory{Filter.QuerySuffix()}");
             if (!response.IsSuccessStatusCode) {
                 _error = await ProblemDetailsReader.ReadMessageAsync(response, "Could not load inventory.");
                 return;
@@ -54,5 +73,9 @@
         } finally {
             _loading = false;
         }
+    }
+
+    public void Dispose() {
+        Filter.Changed -= OnFilterChanged;
     }
 }
